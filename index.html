@@ -1,0 +1,2321 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>拾憶 Recall — 丟了真的找得到的個人記憶庫</title>
+  <meta name="description" content="跨平台文章與影片個人記憶庫原型：支援口語化搜尋精準定位時間碼與段落、自動逐字稿摘要與 30 天防囤積整理。" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="拾憶 Recall" />
+  <meta name="theme-color" content="#2563eb" />
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --content: #ffffff;
+      --card: #ffffff;
+      --sidebar: #f1f5f9;
+      --border: #e2e8f0;
+      --card-border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --placeholder: #94a3b8;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #f1f5f9;
+      --secondary-foreground: #0f172a;
+      --link: #2563eb;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --code-foreground: #334155;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b0f17;
+        --content: #131926;
+        --card: #131926;
+        --sidebar: #0f1522;
+        --border: #243044;
+        --card-border: #243044;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --placeholder: #64748b;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --secondary: #1e293b;
+        --secondary-foreground: #f1f5f9;
+        --link: #60a5fa;
+        --success: #22c55e;
+        --warning: #f59e0b;
+        --error: #f87171;
+        --code-foreground: #cbd5e1;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+    html, body { height: 100%; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes hitPulse {
+      0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 45%, transparent); }
+      70% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--primary) 0%, transparent); }
+      100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 0%, transparent); }
+    }
+    .segment-hit-pulse {
+      animation: hitPulse 1.35s ease-out 2;
+      background-color: color-mix(in srgb, var(--primary) 12%, transparent);
+      border-color: var(--primary) !important;
+    }
+    .segment-highlighted {
+      background-color: color-mix(in srgb, var(--warning) 14%, transparent);
+    }
+    .badge-yt {
+      background-color: color-mix(in srgb, var(--error) 14%, transparent);
+      color: var(--error);
+    }
+    .badge-web {
+      background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+      color: var(--primary);
+    }
+    .badge-threads {
+      background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+      color: var(--foreground);
+    }
+    .badge-ig {
+      background-color: color-mix(in srgb, var(--warning) 16%, transparent);
+      color: var(--warning);
+    }
+    .badge-stale {
+      background-color: color-mix(in srgb, var(--warning) 16%, transparent);
+      color: var(--warning);
+    }
+    .badge-archived {
+      background-color: color-mix(in srgb, var(--success) 15%, transparent);
+      color: var(--success);
+    }
+    .surface-subtle {
+      background-color: color-mix(in srgb, var(--foreground) 4%, transparent);
+    }
+    .badge-line {
+      background-color: color-mix(in srgb, var(--success) 15%, transparent);
+      color: var(--success);
+    }
+    .surface-primary-soft {
+      background-color: color-mix(in srgb, var(--primary) 10%, transparent);
+    }
+    mark.kw-hit {
+      background-color: color-mix(in srgb, var(--warning) 35%, transparent);
+      color: inherit;
+      padding: 0 2px;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div id="app" class="min-h-screen flex flex-col">
+    <!-- Top Header & Semantic Search Bar -->
+    <header class="sticky top-0 z-30 bg-[var(--background)]/95 backdrop-blur border-b border-[var(--border)]">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col gap-3">
+        <!-- Row 1: Brand + Nav Tabs + Primary Action -->
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0 font-semibold text-sm">
+              拾
+            </div>
+            <div class="min-w-0">
+              <h1 class="text-base font-semibold tracking-tight leading-tight truncate">拾憶 Recall</h1>
+              <p class="text-xs text-[var(--muted-foreground)] truncate hidden sm:block">把收藏變成丟了真的找得到的個人記憶庫</p>
+            </div>
+          </div>
+
+          <nav aria-label="主要檢視" class="hidden md:flex items-center gap-1 p-1 rounded-lg surface-subtle border border-[var(--border)]">
+            <button id="nav-vault" data-tab="vault" class="tab-btn px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer">
+              記憶庫
+            </button>
+            <button id="nav-triage" data-tab="triage" class="tab-btn px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5">
+              <span>防囤積整理</span>
+              <span id="stale-badge-desktop" class="px-1.5 py-0.5 rounded-full text-xs font-semibold badge-stale tabular-nums">0</span>
+            </button>
+            <button id="nav-connect" data-tab="connect" class="tab-btn px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer">
+              書籤列與 LINE
+            </button>
+          </nav>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="btn-reset-demo" type="button" title="重設示範資料"
+              class="px-2.5 py-1.5 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)] border border-transparent hover:border-[var(--border)] transition-colors cursor-pointer hidden sm:inline-flex items-center gap-1">
+              重設資料
+            </button>
+            <button id="btn-open-capture" type="button"
+              class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+              <span>收錄連結</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Mobile Tab Switcher -->
+        <div class="flex md:hidden items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button data-tab="vault" class="tab-btn-mobile flex-1 py-1.5 px-2.5 rounded-lg text-xs font-medium border border-[var(--border)] transition-colors cursor-pointer whitespace-nowrap">
+            記憶庫
+          </button>
+          <button data-tab="triage" class="tab-btn-mobile flex-1 py-1.5 px-2.5 rounded-lg text-xs font-medium border border-[var(--border)] transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap">
+            <span>防囤積</span>
+            <span id="stale-badge-mobile" class="px-1.5 py-0.5 rounded-full text-xs font-semibold badge-stale tabular-nums">0</span>
+          </button>
+          <button data-tab="connect" class="tab-btn-mobile flex-1 py-1.5 px-2.5 rounded-lg text-xs font-medium border border-[var(--border)] transition-colors cursor-pointer whitespace-nowrap">
+            書籤列・LINE
+          </button>
+        </div>
+
+        <!-- Row 2: Conversational Memory Search -->
+        <div id="search-bar-wrap" class="flex flex-col gap-2">
+          <form id="search-form" class="relative flex items-center">
+            <svg class="w-4 h-4 text-[var(--muted-foreground)] absolute left-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input
+              id="memory-search-input"
+              type="text"
+              autocomplete="off"
+              placeholder="用口語直接問記憶庫，例如：我上個月存過講洗冷氣或減脂的影片在哪？"
+              class="w-full pl-10 pr-24 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)] transition-colors"
+            />
+            <div class="absolute right-2 flex items-center gap-1">
+              <button id="btn-clear-search" type="button" class="hidden px-2 py-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+                清除
+              </button>
+              <button type="submit" class="px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                搜尋記憶
+              </button>
+            </div>
+          </form>
+
+          <!-- Quick Conversational Prompts -->
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <span class="text-xs text-[var(--muted-foreground)] shrink-0">試問：</span>
+            <button type="button" class="sample-query shrink-0 px-2.5 py-1 rounded-full text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] transition-colors cursor-pointer"
+              data-query="我上個月存過某個講洗冷氣或減脂的影片在哪？">
+              上個月存的洗冷氣或減脂影片在哪？
+            </button>
+            <button type="button" class="sample-query shrink-0 px-2.5 py-1 rounded-full text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] transition-colors cursor-pointer"
+              data-query="去東京怎麼把西瓜卡綁進 iPhone 免解鎖刷過閘門？">
+              東京西瓜卡綁 iPhone 教學？
+            </button>
+            <button type="button" class="sample-query shrink-0 px-2.5 py-1 rounded-full text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] transition-colors cursor-pointer"
+              data-query="超商減脂 500 卡怎麼搭配比較飽？">
+              超商減脂 500 卡配法？
+            </button>
+            <button type="button" class="sample-query shrink-0 px-2.5 py-1 rounded-full text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] transition-colors cursor-pointer"
+              data-query="手沖咖啡悶蒸水溫跟粉水比多少？">
+              手沖咖啡水溫與比例？
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4">
+      <!-- VIEW 1: VAULT (SEARCH + MASTER-DETAIL) -->
+      <section id="view-vault" class="flex flex-col gap-4">
+        <!-- Semantic Answer Banner (shown when searching) -->
+        <div id="semantic-answer-box" class="hidden rounded-xl bg-[var(--card)] border border-[var(--border)] p-4">
+          <div class="flex items-start justify-between gap-3 mb-3">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-md surface-primary-soft text-[var(--primary)] shrink-0">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+              </span>
+              <div class="min-w-0">
+                <h2 class="text-sm font-semibold">記憶庫精準定位結果</h2>
+                <p id="semantic-intent-note" class="text-xs text-[var(--muted-foreground)]"></p>
+              </div>
+            </div>
+            <button id="btn-close-answer" type="button" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">
+              收起
+            </button>
+          </div>
+          <div id="semantic-hits-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+        </div>
+
+        <!-- Compact Filter Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
+            <button type="button" data-source="all" class="filter-source-btn px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer shrink-0">全部來源</button>
+            <button type="button" data-source="youtube" class="filter-source-btn px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer shrink-0">YouTube</button>
+            <button type="button" data-source="web" class="filter-source-btn px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer shrink-0">網頁文章</button>
+            <button type="button" data-source="threads" class="filter-source-btn px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer shrink-0">Threads</button>
+            <button type="button" data-source="instagram" class="filter-source-btn px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer shrink-0">IG</button>
+          </div>
+
+          <div class="flex items-center gap-2 text-xs">
+            <select id="filter-status" aria-label="依狀態篩選" class="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] text-xs focus:outline-none focus:border-[var(--primary)] cursor-pointer">
+              <option value="active">未歸檔項目</option>
+              <option value="all">全部狀態</option>
+              <option value="stale">超過 30 天未讀</option>
+              <option value="archived">已歸檔</option>
+            </select>
+            <span id="vault-count-label" class="text-[var(--muted-foreground)] tabular-nums shrink-0"></span>
+          </div>
+        </div>
+
+        <!-- Master-Detail Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <!-- Left List Column -->
+          <div id="vault-list-pane" class="lg:col-span-5 flex flex-col gap-2.5">
+            <div id="items-list" class="flex flex-col gap-2.5"></div>
+            <div id="items-empty" class="hidden rounded-xl bg-[var(--card)] border border-[var(--border)] p-8 text-center">
+              <p class="text-sm font-medium mb-1">沒有符合條件的記憶項目</p>
+              <p class="text-xs text-[var(--muted-foreground)] mb-3">試著清除搜尋條件，或點右上角「收錄連結」新增第一筆資料。</p>
+              <button id="btn-empty-reset" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer">
+                顯示全部項目
+              </button>
+            </div>
+          </div>
+
+          <!-- Right Detail Column (Desktop inline, Mobile full-screen view when selected) -->
+          <div id="vault-detail-pane" class="hidden lg:block lg:col-span-7">
+            <div id="detail-content" class="rounded-xl bg-[var(--card)] border border-[var(--border)] overflow-hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: 30-DAY ANTI-HOARDING TRIAGE -->
+      <section id="view-triage" class="hidden flex flex-col gap-4">
+        <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-semibold">防囤積 30 天速讀清理</h2>
+              <span id="triage-count-pill" class="px-2 py-0.5 rounded-full text-xs font-medium badge-stale tabular-nums"></span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              超過 30 天還沒打開的收藏，已先幫你濃縮成 3 句重點。看完覺得夠了可直接「標記已讀並歸檔」——資料仍會留在記憶庫中，隨時口語搜尋都找得到。
+            </p>
+          </div>
+          <div class="flex items-center gap-4 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-[var(--border)]">
+            <div class="text-right">
+              <div class="text-xs text-[var(--muted-foreground)]">已省下預估時間</div>
+              <div id="saved-minutes-display" class="text-lg font-semibold text-[var(--success)] tabular-nums">0 分鐘</div>
+            </div>
+            <button id="btn-archive-all-stale" type="button" class="px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer shrink-0">
+              全部歸檔保留索引
+            </button>
+          </div>
+        </div>
+
+        <div id="triage-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        <div id="triage-empty" class="hidden rounded-xl bg-[var(--card)] border border-[var(--border)] p-10 text-center">
+          <div class="w-10 h-10 rounded-full badge-archived mx-auto mb-3 flex items-center justify-center">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>
+          </div>
+          <h3 class="text-sm font-semibold mb-1">記憶庫非常清爽，沒有積灰塵的項目</h3>
+          <p class="text-xs text-[var(--muted-foreground)] mb-4">所有超過 30 天未讀的收藏都已整理完畢，歸檔內容隨時仍可透過口語搜尋喚回。</p>
+          <button type="button" data-tab="vault" class="back-to-vault-btn px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer">
+            回到記憶庫
+          </button>
+        </div>
+      </section>
+
+      <!-- VIEW 3: BOOKMARKLET & LINE CAPTURE CENTER -->
+      <section id="view-connect" class="hidden flex flex-col gap-4">
+        <!-- Card 0: iPhone Shortcuts One-Tap Share Guide -->
+        <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 sm:p-5 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="space-y-0.5">
+              <div class="flex items-center gap-2">
+                <h2 class="text-base font-semibold">iPhone「捷徑」一鍵加入設定</h2>
+                <span class="px-2 py-0.5 rounded-full text-xs font-medium surface-primary-soft text-[var(--primary)]">YouTube / Safari / IG / Threads 適用</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)]">設定一次後，看影片或文章時點「分享 → 存到拾憶」就會自動打開本頁並存入（YouTube 連結還會自動抓取真實影片標題）。</p>
+            </div>
+            <button id="btn-copy-shortcut-url" type="button" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer shrink-0">
+              複製捷徑開頭網址
+            </button>
+          </div>
+          <div class="rounded-lg surface-subtle border border-[var(--border)] p-3 text-xs space-y-1.5">
+            <div class="font-mono break-all text-[var(--primary)]" id="shortcut-prefix-display">https://freshmen0805-ui.github.io/recall-vault/?capture=1&amp;url=</div>
+            <ol class="list-decimal list-inside space-y-1 text-[var(--muted-foreground)]">
+              <li>打開 iPhone 內建「捷徑」App → 新增捷徑「存到拾憶」→ 點底部 ⓘ 開啟「在分享表單中顯示」。</li>
+              <li>加入動作 1：<strong>URL 編碼</strong>（輸入選「捷徑輸入」）。</li>
+              <li>加入動作 2：<strong>打開 URL</strong> → 貼上上方開頭網址，緊接著選取「編碼後的文字」。</li>
+            </ol>
+          </div>
+        </div>
+
+        <!-- Card 1: One-click Bookmarklet Generator -->
+        <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 sm:p-5 flex flex-col gap-4">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-base font-semibold">一鍵書籤列（Bookmarklet・免安裝外掛）</h2>
+                <span class="px-2 py-0.5 rounded-full text-xs font-medium badge-line">免伺服器即用</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                在看 YouTube、新聞或部落格時，按一下瀏覽器書籤列就能自動抓「標題＋網址＋YouTube 當下播放秒數＋你反白的重點」，直接送進 LINE 或自己做的拾憶 APP。
+              </p>
+            </div>
+          </div>
+
+          <!-- Mode Selector -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <button type="button" data-bm-mode="dual" class="bm-mode-btn text-left p-3 rounded-xl border transition-colors cursor-pointer flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold">網頁內雙選面板（推薦）</span>
+                <span class="px-1.5 py-0.5 rounded text-xs surface-primary-soft text-[var(--primary)]">最彈性</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">看影片或文章時在右上角彈出小卡，當下任選「存進拾憶 APP」或「傳到 LINE」，還能順手加一句備註。</p>
+            </button>
+
+            <button type="button" data-bm-mode="line" class="bm-mode-btn text-left p-3 rounded-xl border transition-colors cursor-pointer flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold">一鍵直傳 LINE</span>
+                <span class="px-1.5 py-0.5 rounded text-xs badge-line">免架站</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">整理成「標題＋時間碼／反白重點＋網址」格式，直接呼叫 LINE 分享傳給自己的筆記群組或好友。</p>
+            </button>
+
+            <button type="button" data-bm-mode="app" class="bm-mode-btn text-left p-3 rounded-xl border transition-colors cursor-pointer flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold">一鍵直存拾憶 APP</span>
+                <span class="px-1.5 py-0.5 rounded text-xs surface-subtle text-[var(--muted-foreground)]">URL 接收</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">透過網址參數直接把當下頁面與播放秒數送進本 APP，自動寫入你的本機記憶庫。</p>
+            </button>
+          </div>
+
+          <!-- Target App URL Config (for dual / app modes) -->
+          <div id="bm-app-url-row" class="rounded-xl surface-subtle border border-[var(--border)] p-3.5 flex flex-col gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label for="bm-app-url-input" class="text-xs font-semibold">你的「拾憶 APP」網址（供書籤列回傳使用）</label>
+              <span id="bm-url-hint" class="text-xs text-[var(--muted-foreground)]"></span>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="bm-app-url-input" type="url"
+                placeholder="例如：https://你的帳號.github.io/recall/index.html"
+                class="flex-1 px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
+              <button id="btn-bm-use-current" type="button" class="px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs hover:border-[var(--primary)] cursor-pointer shrink-0">
+                帶入目前網址
+              </button>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              小提醒：若是直接在本頁預覽，用「一鍵直傳 LINE」馬上就能在任何外部網站運作；若要從外部網站一鍵回傳「拾憶 APP」，只要把這份單一 HTML 檔免費放到 GitHub Pages / Cloudflare Pages（或本機靜態路徑），再把網址貼在上方即可。
+            </p>
+          </div>
+
+          <!-- Draggable Bookmarklet Button + Copy Code -->
+          <div class="rounded-xl bg-[var(--background)] border border-[var(--border)] p-4 flex flex-col gap-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-3 flex-wrap">
+                <a id="bookmarklet-drag-link" href="javascript:void(0)" draggable="true"
+                  class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold shadow-xs hover:opacity-90 cursor-grab active:cursor-grabbing select-none">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+                  <span id="bookmarklet-drag-label">＋ 存到拾憶 / LINE</span>
+                </a>
+                <span class="text-xs text-[var(--muted-foreground)]">← 直接按住這顆按鈕，拖曳到瀏覽器上方「書籤列」放開即可</span>
+              </div>
+              <button id="btn-copy-bookmarklet" type="button"
+                class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-xs font-medium cursor-pointer shrink-0">
+                複製書籤程式碼
+              </button>
+            </div>
+
+            <details class="text-xs">
+              <summary class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer select-none">
+                檢視生成的書籤列程式碼（若看不到書籤列，按 Ctrl+Shift+B / Cmd+Shift+B 顯示，或手動新增書籤貼上網址欄）
+              </summary>
+              <pre id="bookmarklet-code-preview" class="mt-2 p-3 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--code-foreground)] overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs leading-relaxed"></pre>
+            </details>
+          </div>
+
+          <!-- Interactive Live Simulator -->
+          <div class="rounded-xl surface-primary-soft border border-[var(--primary)]/25 p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <h3 class="text-xs font-semibold text-[var(--primary)]">現場模擬體驗：在外部網頁按下書籤列</h3>
+                <p class="text-xs text-[var(--muted-foreground)]">不用離開這裡，直接測試書籤列抓到 YouTube 播放秒數或反白段落後的真實收錄流程。</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div class="p-3 rounded-lg bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between gap-2.5">
+                <div class="space-y-1">
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded text-xs font-medium badge-yt">YouTube</span>
+                    <span class="text-xs font-mono text-[var(--primary)]">偵測播放中：08:15</span>
+                  </div>
+                  <div class="text-xs font-semibold">《2026 家用除濕機選購避坑：壓縮機一級能效與坪數對照表》</div>
+                  <p class="text-xs text-[var(--muted-foreground)]">反白筆記：「8 坪房間建議選日除濕力 10L 以上，水箱要挑有側拉把手才好倒水。」</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" data-sim-bm="yt-dehumidifier" data-sim-target="app"
+                    class="sim-bm-btn flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                    模擬按書籤 → 存進拾憶
+                  </button>
+                  <button type="button" data-sim-bm="yt-dehumidifier" data-sim-target="line"
+                    class="sim-bm-btn px-2.5 py-1.5 rounded-lg badge-line border border-[var(--border)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                    傳到 LINE
+                  </button>
+                </div>
+              </div>
+
+              <div class="p-3 rounded-lg bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between gap-2.5">
+                <div class="space-y-1">
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded text-xs font-medium badge-web">網頁文章</span>
+                    <span class="text-xs text-[var(--muted-foreground)]">已反白 1 段重點</span>
+                  </div>
+                  <div class="text-xs font-semibold">《為什麼護照效期剩 6 個月內會被拒絕登機？申辦與急件懶人包》</div>
+                  <p class="text-xs text-[var(--muted-foreground)]">反白文字：「多數國家要求入境時護照效期須滿 6 個月以上，網路預約換發約 10 個工作天，急件加收 900 元隔天取件。」</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" data-sim-bm="web-passport" data-sim-target="app"
+                    class="sim-bm-btn flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                    模擬按書籤 → 存進拾憶
+                  </button>
+                  <button type="button" data-sim-bm="web-passport" data-sim-target="line"
+                    class="sim-bm-btn px-2.5 py-1.5 rounded-lg badge-line border border-[var(--border)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                    傳到 LINE
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 2: LINE Chat Batch Import + JSON Backup -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-7 rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 sm:p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <h3 class="text-sm font-semibold">從 LINE 單人群組／備忘錄批次匯入</h3>
+                <p class="text-xs text-[var(--muted-foreground)]">把平常存在 LINE 裡的連結與心得整段貼進來，自動拆分成多筆可口語搜尋的記憶項目。</p>
+              </div>
+              <button id="btn-fill-line-sample" type="button" class="px-2.5 py-1 rounded-lg surface-subtle border border-[var(--border)] text-xs hover:border-[var(--primary)] cursor-pointer shrink-0">
+                填入 LINE 紀錄範例
+              </button>
+            </div>
+            <textarea id="line-batch-input" rows="5"
+              placeholder="直接貼上 LINE 對話文字，例如：&#10;這個日本拉麵攻略感覺超讚 https://tokyo-ramen.example.tw/top10&#10;之後換電腦要看這支影片 https://www.youtube.com/watch?v=mac_setup_2026&t=210"
+              class="w-full px-3 py-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)] resize-y"></textarea>
+            <div class="flex items-center justify-between gap-2">
+              <span id="line-batch-status" class="text-xs text-[var(--muted-foreground)]">自動偵測每行連結與文字備註</span>
+              <button id="btn-import-line-batch" type="button" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                批次解析並存入記憶庫
+              </button>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 sm:p-5 flex flex-col justify-between gap-4">
+            <div class="space-y-1.5">
+              <h3 class="text-sm font-semibold">免伺服器資料備份與跨裝置帶走</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                所有收藏與重點目前保存在你的瀏覽器本機空間中。你可以隨時匯出成單一 JSON 備份檔（可丟到 LINE Keep 或雲端硬碟），換手機或電腦時再一鍵匯入還原。
+              </p>
+            </div>
+
+            <div class="rounded-lg surface-subtle p-3 text-xs flex items-center justify-between">
+              <span class="text-[var(--muted-foreground)]">目前本機記憶庫筆數</span>
+              <span id="backup-count-readout" class="font-semibold tabular-nums">0 筆</span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2">
+              <button id="btn-export-json" type="button" class="flex-1 px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                匯出記憶庫備份 (.json)
+              </button>
+              <label class="flex-1 px-3.5 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] text-xs font-medium text-center cursor-pointer">
+                匯入備份檔還原
+                <input id="input-import-json" type="file" accept="application/json,.json" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- CAPTURE / SHARE SHEET MODAL -->
+  <div id="capture-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-semibold">分享收錄到記憶庫</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">模擬從 YouTube、IG、Threads 或瀏覽器按下分享</p>
+        </div>
+        <button id="btn-close-capture" type="button" class="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--background)] cursor-pointer" aria-label="關閉">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="capture-form" class="p-5 flex flex-col gap-3.5">
+        <div>
+          <div class="text-xs text-[var(--muted-foreground)] mb-1.5">快速帶入模擬分享範例：</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" class="preset-share px-2.5 py-1 rounded-lg text-xs surface-subtle border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer" data-preset="sleep">
+              YouTube：深度睡眠與咖啡因半衰期
+            </button>
+            <button type="button" class="preset-share px-2.5 py-1 rounded-lg text-xs surface-subtle border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer" data-preset="etf">
+              網頁：定期定額 ETF 再平衡策略
+            </button>
+            <button type="button" class="preset-share px-2.5 py-1 rounded-lg text-xs surface-subtle border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer" data-preset="threads">
+              Threads：台北不限時安靜咖啡廳清單
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="sm:col-span-2">
+            <label for="cap-url" class="block text-xs font-medium mb-1">網址連結</label>
+            <input id="cap-url" type="url" required placeholder="https://youtube.com/watch?v=... 或文章網址"
+              class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
+          </div>
+          <div>
+            <label for="cap-source" class="block text-xs font-medium mb-1">來源平台</label>
+            <select id="cap-source" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+              <option value="youtube">YouTube</option>
+              <option value="web">網頁文章</option>
+              <option value="threads">Threads</option>
+              <option value="instagram">Instagram</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="cap-title" class="block text-xs font-medium mb-1">標題（留空則自動解析）</label>
+          <input id="cap-title" type="text" placeholder="自動從連結擷取標題，或自行輸入"
+            class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
+        </div>
+
+        <div>
+          <label for="cap-content" class="block text-xs font-medium mb-1">逐字稿或文章重點（選填，留空將示範自動擷取）</label>
+          <textarea id="cap-content" rows="3" placeholder="可貼上幾段文字，每行將自動建立可檢索段落與時間碼索引..."
+            class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-none"></textarea>
+        </div>
+
+        <!-- Processing Pipeline Indicator -->
+        <div id="capture-progress" class="hidden rounded-lg surface-primary-soft border border-[var(--primary)]/30 p-3 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span id="capture-step-text" class="font-medium text-[var(--primary)]">正在辨識來源平台...</span>
+            <span id="capture-pct" class="tabular-nums text-[var(--muted-foreground)]">25%</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-[var(--background)] overflow-hidden">
+            <div id="capture-bar" class="h-full bg-[var(--primary)] transition-all duration-300" style="width: 25%"></div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button id="btn-cancel-capture" type="button" class="px-3.5 py-2 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+            取消
+          </button>
+          <button id="btn-submit-capture" type="submit" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+            自動解析並存入記憶庫
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-[var(--foreground)] text-[var(--background)] text-xs font-medium shadow-lg"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'recall_vault_prototype_v1';
+
+      // Initial realistic Traditional Chinese (Taiwan) dataset directly reflecting the user's scenarios
+      const SEED_ITEMS = [
+        {
+          id: 'item-ac-diy',
+          title: '居家自己洗冷氣！不花 2500 元 DIY 清潔防發霉完整教學',
+          source: 'youtube',
+          author: '水電阿凱的生活實驗室',
+          url: 'https://www.youtube.com/watch?v=demo_ac_clean_2026',
+          savedDaysAgo: 34,
+          savedDateLabel: '2026/11/20（約 1 個月前）',
+          durationMinutes: 14,
+          durationLabel: '14:20',
+          archived: false,
+          read: false,
+          tags: ['居家清潔', '冷氣保養', '省錢DIY'],
+          summary3: [
+            '開始清洗前務必拔掉冷氣電源，並用防水套與垃圾袋把右側電路板完全包覆避免進水短路。',
+            '鋁鰭片清洗劑噴灑後靜置 15 分鐘讓泡沫溶解灰塵，再用低壓噴壺由上往下沖洗，切勿用高壓水柱沖歪鰭片。',
+            '洗完開啟「送風模式」運轉 1 小時吹乾內部水氣，且每次關機前開送風 15 分鐘即可大幅減少發霉異味。'
+          ],
+          note: '明年夏天開冷氣前照 06:42 的步驟買泡沫清洗劑試試看',
+          segments: [
+            { id: 's1', loc: '01:15', seconds: 75, heading: '斷電與保護電路板防水步驟', text: '很多人洗冷氣洗壞主板，關鍵在於沒把右側控制盒包好。先拔插頭，用抹布塞住縫隙再用塑膠袋貼膠帶封死。', highlighted: false },
+            { id: 's2', loc: '04:05', seconds: 245, heading: '拆洗濾網與外殼防卡榫斷裂', text: '外殼往上掀開到 45 度角再往外輕拉即可取下，濾網用冷水從背面沖掉灰塵，不要用熱水或硬刷。', highlighted: false },
+            { id: 's3', loc: '06:42', seconds: 402, heading: '鋁鰭片清洗劑噴灑與排水管防堵重點', text: '洗冷氣最關鍵是這段：距離鋁鰭片 10 公分均勻噴上免沖洗泡沫清洗劑，靜置 15 分鐘讓髒水順著排水管流掉。如果排水管久沒清容易堵塞滴水，可先倒一杯溫水測試暢通度。', highlighted: true },
+            { id: 's4', loc: '11:30', seconds: 690, heading: '洗後送風乾燥與防發霉習慣', text: '裝回濾網後先開送風 1 小時把內部完全吹乾。平常吹完冷氣切送風 15 分鐘，就能省下每年請師傅洗冷氣的 2500 元。', highlighted: false }
+          ]
+        },
+        {
+          id: 'item-fatloss-yt',
+          title: '營養師拆解 168 減脂外食攻略：自助餐、便當、手搖飲怎麼選不復胖',
+          source: 'youtube',
+          author: '好味營養學 Rick',
+          url: 'https://www.youtube.com/watch?v=demo_fatloss_guide',
+          savedDaysAgo: 28,
+          savedDateLabel: '2026/11/26（約 1 個月前）',
+          durationMinutes: 18,
+          durationLabel: '18:05',
+          archived: false,
+          read: false,
+          tags: ['減脂飲食', '外食攻略', '營養學'],
+          summary3: [
+            '減脂外食的核心公式是「211 餐盤」：一半蔬菜、四分之一優質蛋白、四分之一原型澱粉。',
+            '自助餐避開勾芡與裹粉炸物（如糖醋、宮保），夾菜時稍微瀝油可少攝取約 150 大卡隱藏油脂。',
+            '蛋白質每日至少吃足體重（公斤）× 1.4 克，才能避免減脂期掉肌肉導致基礎代謝下降。'
+          ],
+          note: '',
+          segments: [
+            { id: 'f1', loc: '01:50', seconds: 110, heading: '為什麼少吃還是瘦不下來？隱藏熱量陷阱', text: '外食族減脂最大的雷不是白飯，而是便當配菜裡泡在油裡的高麗菜、勾芡湯汁與手搖飲奶精。', highlighted: false },
+            { id: 'f2', loc: '04:18', seconds: 258, heading: '自助餐與超商減脂點餐黃金法則', text: '走進自助餐先夾兩格深綠色燙青菜或滷白菜，主菜選滷雞腿去皮、烤鯖魚或蒜泥白肉；白飯改半碗或換地瓜，這樣一餐熱量穩定落在 550 大卡左右又有飽足感。', highlighted: true },
+            { id: 'f3', loc: '10:12', seconds: 612, heading: '蛋白質克數計算與運動後補充時機', text: '以 65 公斤上班族為例，減脂期間一天需要約 90 到 105 克蛋白質，光靠兩顆茶葉蛋遠遠不夠，建議下午加一瓶無糖豆漿或舒肥雞胸肉。', highlighted: false },
+            { id: 'f4', loc: '15:04', seconds: 904, heading: '聚餐爆卡後的 48 小時補救法', text: '週末吃火鍋或燒肉不需要隔天完全斷食，只要把隔天兩餐的澱粉減半並多喝水 2500cc，兩天內水分與鈉就會代謝掉。', highlighted: false }
+          ]
+        },
+        {
+          id: 'item-711-threads',
+          title: '實測 30 天！7-11 超商減脂 500 卡高蛋白配法（不用開火超飽）',
+          source: 'threads',
+          author: '@fit_taipei_daily',
+          url: 'https://www.threads.net/@fit_taipei_daily/post/demo_711_500kcal',
+          savedDaysAgo: 12,
+          savedDateLabel: '2026/12/12（12 天前）',
+          durationMinutes: 3,
+          durationLabel: '閱讀 3 分鐘',
+          archived: false,
+          read: true,
+          tags: ['減脂飲食', '超商美食', '高蛋白'],
+          summary3: [
+            '超商減脂組合推薦：舒肥雞胸肉＋烤地瓜（中）＋無糖高纖豆漿＋茶葉蛋，總計約 495 大卡、蛋白質達 42 克。',
+            '想吃熱食可換成「一日野菜和風海藻沙拉＋溫泉蛋＋溏心蛋飯糰」，記得把胡麻醬換成和風醬少 120 卡。',
+            '晚上嘴饞時選毛豆或無糖希臘優格，比吃蘇打餅乾更有飽足感且血糖波動小。'
+          ],
+          note: '和風醬比胡麻醬少 120 卡，很實用！',
+          segments: [
+            { id: 't1', loc: '第 1 段', seconds: null, heading: '上班族午餐首選 495 大卡套餐', text: '這一個月中午都吃超商瘦了 2.8 公斤！最飽的配法是：21Plus 烤雞胸（155卡）＋小條蒸地瓜（140卡）＋統一無糖高纖豆漿（130卡）＋茶葉蛋（70卡），總共不到 500 卡但蛋白質破 40 克。', highlighted: true },
+            { id: 't2', loc: '第 2 段', seconds: null, heading: '醬料替換與隱藏熱量地雷', text: '買超商沙拉千萬不要直接淋滿胡麻醬，一包胡麻醬就有 150 大卡。改成和風柚子醬或油醋醬，口感清爽又直接省下一半熱量。', highlighted: false },
+            { id: 't3', loc: '第 3 段', seconds: null, heading: '宵夜嘴饞安全清單', text: '晚上真的很餓的時候去買一包原味鹽味毛豆或無加糖希臘式優格，高蛋白又低 GI，吃完不會有罪惡感。', highlighted: false }
+          ]
+        },
+        {
+          id: 'item-tokyo-suica',
+          title: '2026 東京自由行交通全攻略：iPhone 綁定西瓜卡 Suica 與儲值踩雷避坑',
+          source: 'web',
+          author: '旅日筆記 JapanLog',
+          url: 'https://japanlog.example.tw/tokyo-suica-iphone-2026',
+          savedDaysAgo: 46,
+          savedDateLabel: '2026/11/08（46 天前）',
+          durationMinutes: 8,
+          durationLabel: '閱讀 8 分鐘',
+          archived: false,
+          read: false,
+          tags: ['日本自由行', '東京交通', 'Apple Pay'],
+          summary3: [
+            'iPhone 不必下載 Suica App，直接打開「錢包」點右上角「＋」選交通卡即可新增日本西瓜卡。',
+            '刷卡儲值優先綁定 Mastercard 或 JCB 信用卡（台灣 Visa 偶爾會遇到 3D 驗證擋刷，建議出發前先試儲 1000 日圓）。',
+            '務必開啟「快速交通卡」模式，過地鐵閘門時不需 Face ID 解鎖、甚至手機沒電關機後數小時內都能直接感應。'
+          ],
+          note: '',
+          segments: [
+            { id: 'w1', loc: '第 1 段', seconds: null, heading: '直接在 iPhone 錢包新增 Suica', text: '現在去東京不用在機場排隊買實體卡，開啟 iPhone 內建「錢包（Wallet）」→ 點「＋」→ 選擇「交通卡」→ 搜尋「Suica」即可免費開卡。', highlighted: false },
+            { id: 'w2', loc: '第 2 段', seconds: null, heading: '信用卡儲值刷不過的解法', text: '部分台灣發行的 Visa 卡在半夜維護時段（台灣時間凌晨 1:00–3:00）會儲值失敗，建議優先使用 Mastercard 或 JCB 搭配 Apple Pay 儲值。', highlighted: false },
+            { id: 'w3', loc: '第 3 段', seconds: null, heading: 'Apple Pay 快速交通卡免解鎖過閘門設定', text: '在「設定 → 錢包與 Apple Pay → 快速交通卡」中把 Suica 打開。設定好之後，經過 JR 或東京地鐵閘門只要把手機頂端靠近感應區即可瞬間嗶過，不用喚醒螢幕也不用 Face ID。', highlighted: true }
+          ]
+        },
+        {
+          id: 'item-coffee-ig',
+          title: '新手不失敗手沖咖啡參數：水溫、研磨度與 4:6 沖煮法一次看懂',
+          source: 'instagram',
+          author: '@brew.lab.tw',
+          url: 'https://www.instagram.com/reel/demo_pourover_46',
+          savedDaysAgo: 38,
+          savedDateLabel: '2026/11/16（38 天前）',
+          durationMinutes: 5,
+          durationLabel: '01:45 Reels',
+          archived: false,
+          read: false,
+          tags: ['手沖咖啡', '生活風格', '沖煮參數'],
+          summary3: [
+            '萬用入門粉水比為 1:15（15 克咖啡粉配 225 毫升熱水），總沖煮時間控制在 2 分 10 秒左右。',
+            '淺焙豆用 92°C 熱水提亮果酸，中深焙豆降至 86–88°C 避免萃出苦澀味。',
+            '第一段注入 30–40ml 熱水悶蒸 35 秒排氣，後續分 2～3 次小水流繞圈注水最穩定。'
+          ],
+          note: '',
+          segments: [
+            { id: 'c1', loc: '00:18', seconds: 18, heading: '粉水比與研磨粗細基準', text: '新手手沖咖啡最穩定的比例是 1:15，用 15 克中細研磨咖啡粉（像二號砂糖顆粒大小），總注水量 225ml。', highlighted: false },
+            { id: 'c2', loc: '00:52', seconds: 52, heading: '不同焙度的悶蒸水溫控制', text: '水溫決定風味平衡：淺焙衣索比亞水洗豆建議 91–93°C，中深焙曼特寧或綜合豆用 86–88°C；第一段先倒 35ml 水悶蒸 35 秒讓咖啡粉充分排氣膨脹。', highlighted: true },
+            { id: 'c3', loc: '01:25', seconds: 85, heading: '4:6 沖煮法調整甜度與濃度', text: '前 40% 水量決定酸甜比例，後 60% 決定濃度。想喝甜一點就把第二段水倒多一點，最後記得在濾杯完全乾掉前移開避免雜味。', highlighted: false }
+          ]
+        },
+        {
+          id: 'item-ai-coding-web',
+          title: '2026 個人開發者 AI 寫程式工作流：從需求拆解到自動測試的 5 個關鍵習慣',
+          source: 'web',
+          author: 'DevCraft 技術週報',
+          url: 'https://devcraft.example.io/ai-coding-workflow-2026',
+          savedDaysAgo: 6,
+          savedDateLabel: '2026/12/18（6 天前）',
+          durationMinutes: 10,
+          durationLabel: '閱讀 10 分鐘',
+          archived: false,
+          read: false,
+          tags: ['AI 開發', '生產力', '軟體工程'],
+          summary3: [
+            '寫程式前先花 5 分鐘讓 AI 產出一份架構與資料流規格書（Plan），能減少超過一半的返工重寫。',
+            '將任務切分成「單一功能 + 可驗證測試」的小步迭代，比一次丟出 10 個需求更穩定。',
+            '善用專案規則檔（Rules）固定程式碼風格與錯誤處理規範，避免每次對話重複提醒。'
+          ],
+          note: '',
+          segments: [
+            { id: 'a1', loc: '第 1 段', seconds: null, heading: '先規劃再動手：Plan-First 工作流', text: '高效使用 AI 寫程式的第一個原則是別急著叫它直接改檔，先請它列出檔案結構、狀態設計與邊界條件，確認方向沒歪再執行。', highlighted: false },
+            { id: 'a2', loc: '第 2 段', seconds: null, heading: '建立可自動驗證的回饋迴圈', text: '讓 AI 每次改完程式碼都能自己跑 build、typecheck 或單元測試，把錯誤直接回饋給模型修正，大幅減少人工肉眼除錯時間。', highlighted: false },
+            { id: 'a3', loc: '第 3 段', seconds: null, heading: '把團隊慣例寫進 Rules 與 Skills', text: '將 API 命名、元件結構、繁體中文文案規範寫入專案規則檔，新開對話也能保持一致品質。', highlighted: false }
+          ]
+        }
+      ];
+
+      const SHARE_PRESETS = {
+        sleep: {
+          url: 'https://www.youtube.com/watch?v=demo_sleep_science_2026',
+          source: 'youtube',
+          title: '史丹佛神經科學家：改善深度睡眠與咖啡因半衰期的 4 個科學方法',
+          content: '01:10 起床後 30 分鐘內曬自然光 10 分鐘，能啟動皮質醇節律並在 14 小時後準時分泌褪黑激素。\n05:24 咖啡因半衰期約 5 到 7 小時，建議在睡前 8 至 10 小時停止攝取咖啡與濃茶，且起床後延後 90 分鐘再喝第一杯咖啡可避免下午斷電。\n09:40 睡前 90 分鐘洗溫熱水澡能讓核心體溫在入睡時下降，幫助更快進入慢波深睡期。'
+        },
+        etf: {
+          url: 'https://finance-note.example.tw/etf-rebalance-2026',
+          source: 'web',
+          title: '小資族定期定額 ETF 十年實測：股債配置與年度再平衡教學',
+          content: '第 1 段：新手不必猜測高低點，每個月發薪日固定投入大盤市值型 ETF（如 0050 或 VT），長期下來能有效攤平微笑曲線成本。\n第 2 段：當股票部位因大漲超過目標比例 5% 以上時，每年底進行一次「再平衡」，把部分獲利轉回防禦型資產或定存，可降低大幅回檔時的心理壓力。\n第 3 段：檢視內扣費用率（總管理費）與股息再投入設定，複利效果在第 7 年後會出現明顯拉開。'
+        },
+        threads: {
+          url: 'https://www.threads.net/@taipei_cafe_work/post/quiet_cafes_2026',
+          source: 'threads',
+          title: '台北 5 間真正安靜、有插座又不限時的筆電工作咖啡廳清單',
+          content: '第 1 段：中山站附近「浮光書店」二樓採光極佳且座位多附插座，氣氛非常安靜，適合需要深度寫作或讀長文的下午。\n第 2 段：大安區「森高砂咖啡」平日不限時、Wi-Fi 穩定，低消一杯手沖即可坐整個下午，適合遠距工作者。\n第 3 段：忠孝新生「光點華山旁小巷咖啡」平日早上 9 點就開門，人少安靜且桌距寬敞，開視訊會議也不容易互相干擾。'
+        }
+      };
+
+      // Semantic synonym groups for natural Traditional Chinese queries
+      const SYNONYM_GROUPS = [
+        ['冷氣', '空調', '清洗', '洗冷氣', '鋁鰭片', '發霉', '排水管', '濾網'],
+        ['減脂', '減肥', '瘦身', '熱量', '卡路里', '500卡', '外食', '蛋白質', '211', '168', '低卡', '便當', '自助餐'],
+        ['超商', '7-11', '便利商店', '小七', '雞胸肉', '地瓜', '豆漿', '沙拉', '胡麻醬', '和風醬'],
+        ['東京', '日本', '自由行', '西瓜卡', 'suica', 'iphone', 'apple pay', '儲值', '閘門', '交通卡', '地鐵'],
+        ['咖啡', '手沖', '悶蒸', '水溫', '粉水比', '淺焙', '深焙', '濾杯', '咖啡廳', '不限時', '插座'],
+        ['ai', '寫程式', 'coding', '開發', '工作流', 'claude', '規格', '測試', 'rules'],
+        ['睡眠', '失眠', '咖啡因', '半衰期', '深睡', '褪黑激素', '曬太陽'],
+        ['etf', '投資', '定期定額', '再平衡', '股債', '0050', '複利', '理財'],
+        ['除濕機', '除溼機', '一級能效', '坪數', '壓縮機', '水箱', '家電'],
+        ['護照', '效期', '6個月', '登機', '急件', '換發', '出國'],
+        ['拉麵', '美食', 'mac', '電腦', '設定']
+      ];
+
+      const SIM_BOOKMARKLET_PRESETS = {
+        'yt-dehumidifier': {
+          url: 'https://www.youtube.com/watch?v=demo_dehumidifier_2026&t=495',
+          title: '2026 家用除濕機選購避坑：壓縮機一級能效與坪數對照表',
+          source: 'youtube',
+          t: 495,
+          text: '8 坪房間建議選日除濕力 10L 以上，水箱要挑有側拉把手才好倒水。\n一級能效壓縮機式除濕機可申請貨物稅減免最高 1200 元。\n記得擺在房間中央並距離牆壁 30 公分以上，除濕效率差一倍。',
+          note: '之後入冬買房間除濕機前先看 08:15'
+        },
+        'web-passport': {
+          url: 'https://travel-tips.example.tw/passport-6months-guide',
+          title: '為什麼護照效期剩 6 個月內會被拒絕登機？申辦與急件懶人包',
+          source: 'web',
+          t: null,
+          text: '多數國家要求入境時護照效期須滿 6 個月以上，網路預約換發約 10 個工作天，急件加收 900 元隔天取件。\n申辦需準備身分證正本、兩吋白底大頭照兩張（不可配戴粗框眼鏡）及舊護照。\n建議出發前 2 個月先翻開護照檢查效期，避免機場地勤當場拒載。',
+          note: '下次買機票前檢查護照日期'
+        }
+      };
+
+      const STOP_WORDS = [
+        '我', '你', '他', '她', '的', '了', '嗎', '呢', '吧', '啊', '喔', '喔', '哪', '哪裡', '在哪', '在哪裡',
+        '存過', '看過', '收藏', '某個', '那個', '這個', '一個', '講', '關於', '有關', '提到', '怎麼', '如何',
+        '可以', '幫我', '找', '一下', '請問', '是不是', '有沒有', '比較', '多少', '什麼', '或是', '或', '跟', '和', '與', '把', '進', '去'
+      ];
+
+      const SOURCE_META = {
+        youtube: { label: 'YouTube', badgeClass: 'badge-yt', unit: '時間碼' },
+        web: { label: '網頁文章', badgeClass: 'badge-web', unit: '段落' },
+        threads: { label: 'Threads', badgeClass: 'badge-threads', unit: '段落' },
+        instagram: { label: 'Instagram', badgeClass: 'badge-ig', unit: '時間碼' }
+      };
+
+      // App State
+      let state = loadState();
+      let activeTab = 'vault';
+      let filterSource = 'all';
+      let filterStatus = 'active';
+      let currentQuery = '';
+      let selectedItemId = state.items[0]?.id || null;
+      let activeSegmentId = null;
+      let activePlaybackSeconds = 0;
+      let mobileViewingDetail = false;
+      let toastTimer = null;
+      let bmMode = 'dual';
+      let bmAppUrl = getDefaultAppUrl();
+
+      function getDefaultAppUrl() {
+        try {
+          const saved = localStorage.getItem('recall_vault_app_url');
+          if (saved) return saved;
+        } catch (e) {}
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          return window.location.origin + window.location.pathname;
+        }
+        return 'https://freshmen0805-ui.github.io/recall-vault/';
+      }
+
+      function detectSourceFromUrl(url) {
+        const val = String(url || '').toLowerCase();
+        if (val.includes('youtube.com') || val.includes('youtu.be')) return 'youtube';
+        if (val.includes('threads.net')) return 'threads';
+        if (val.includes('instagram.com')) return 'instagram';
+        return 'web';
+      }
+
+      function parseYouTubeTimestamp(url) {
+        try {
+          const u = new URL(url);
+          const t = u.searchParams.get('t') || u.searchParams.get('start');
+          if (!t) return null;
+          if (/^\d+$/.test(t)) return parseInt(t, 10);
+          const m = t.match(/(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/i);
+          if (m) {
+            const sec = (parseInt(m[1] || 0, 10) * 3600) + (parseInt(m[2] || 0, 10) * 60) + parseInt(m[3] || 0, 10);
+            return sec > 0 ? sec : null;
+          }
+        } catch (e) {}
+        return null;
+      }
+
+      function formatLineShareText(item, seg) {
+        const meta = SOURCE_META[item.source] || SOURCE_META.web;
+        const lines = [
+          `📌 【${meta.label}】${item.title}`,
+          ''
+        ];
+        if (seg && seg.loc) {
+          lines.push(`🎯 重點定位（${seg.loc}）：${seg.text}`);
+          lines.push('');
+        }
+        lines.push('✨ 三句重點：');
+        item.summary3.forEach((s, idx) => lines.push(`${idx + 1}. ${s}`));
+        if (item.note && item.note.trim()) {
+          lines.push('', `📝 我的備註：${item.note.trim()}`);
+        }
+        lines.push('', `🔗 原始連結：${item.url}`);
+        return lines.join('\n');
+      }
+
+      function openLineShare(text) {
+        const shareUrl = `https://line.me/R/share?text=${encodeURIComponent(text)}`;
+        const win = window.open(shareUrl, '_blank', 'noopener,noreferrer');
+        if (!win) {
+          copyTextToClipboard(text, '瀏覽器阻擋了彈出視窗，已直接複製 LINE 訊息內容！');
+        } else {
+          showToast('已開啟 LINE 分享視窗，選擇對象或自己的群組即可傳送');
+        }
+      }
+
+      function copyTextToClipboard(text, successMsg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast(successMsg || '已複製到剪貼簿');
+          }).catch(() => fallbackCopy(text, successMsg));
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      }
+
+      function fallbackCopy(text, successMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast(successMsg || '已複製到剪貼簿');
+        } catch (e) {
+          showToast('請手動全選複製程式碼');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function buildBookmarkletCode(mode, appUrl) {
+        const cleanAppUrl = (appUrl || '').trim().replace(/#.*$/, '') || 'https://freshmen0805-ui.github.io/recall-vault/';
+        const safeUrlJson = JSON.stringify(cleanAppUrl);
+
+        if (mode === 'line') {
+          const code = `(function(){var u=location.href,t=document.title.replace(/\\s*-\\s*YouTube$/,''),sel=(window.getSelection?String(window.getSelection()):'').trim(),v=document.querySelector('video'),sec=v&&v.currentTime>1?Math.floor(v.currentTime):0;if(sec&&/youtu\\.?be/.test(u)&&!/[?&]t=/.test(u)){u+=(u.indexOf('?')>-1?'&':'?')+'t='+sec;}var mm=Math.floor(sec/60),ss=sec%60,ts=sec?(String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0')):'';var msg='📌 '+t+(ts?'\\n⏱️ 播放位置：'+ts:'')+(sel?'\\n💡 重點摘錄：'+sel.slice(0,220):'')+'\\n🔗 '+u;window.open('https://line.me/R/share?text='+encodeURIComponent(msg),'_blank','noopener');})();`;
+          return 'javascript:' + code;
+        }
+
+        if (mode === 'app') {
+          const code = `(function(){var app=${safeUrlJson},u=location.href,t=document.title.replace(/\\s*-\\s*YouTube$/,''),sel=(window.getSelection?String(window.getSelection()):'').trim(),v=document.querySelector('video'),sec=v&&v.currentTime>1?Math.floor(v.currentTime):null;if(!sel){var ps=Array.from(document.querySelectorAll('article p,main p,p')).map(function(p){return p.innerText.trim();}).filter(function(s){return s.length>25;}).slice(0,3);sel=ps.join('\\n');}var payload={url:u,title:t,text:sel.slice(0,700),t:sec};window.open(app+'#capture='+encodeURIComponent(JSON.stringify(payload)),'_blank');})();`;
+          return 'javascript:' + code;
+        }
+
+        // mode === 'dual': Floating in-page mini card offering both Recall App & LINE + optional note
+        const code = `(function(){var id='__recall_bm_card__';var old=document.getElementById(id);if(old){old.remove();return;}var app=${safeUrlJson},u=location.href,t=document.title.replace(/\\s*-\\s*YouTube$/,''),sel=(window.getSelection?String(window.getSelection()):'').trim(),v=document.querySelector('video'),sec=v&&v.currentTime>1?Math.floor(v.currentTime):null;if(!sel){var ps=Array.from(document.querySelectorAll('article p,main p,p')).map(function(p){return p.innerText.trim();}).filter(function(s){return s.length>25;}).slice(0,3);sel=ps.join('\\n');}var mm=sec?Math.floor(sec/60):0,ss=sec?sec%60:0,ts=sec?(String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0')):'';var d=document.createElement('div');d.id=id;d.style.cssText='position:fixed;top:16px;right:16px;z-index:2147483647;width:320px;background:#18181b;color:#f4f4f5;border:1px solid #3f3f46;border-radius:14px;padding:14px;font-family:system-ui,-apple-system,sans-serif;font-size:13px;box-shadow:0 16px 40px rgba(0,0,0,.35);line-height:1.45;';d.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><strong>拾憶 Recall 快速收錄</strong><button id="__rc_x" style="background:none;border:0;color:#a1a1aa;cursor:pointer;font-size:16px;">✕</button></div><div style="font-weight:600;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;"></div>'+(ts?'<div style="color:#60a5fa;font-size:12px;margin-bottom:6px;">⏱️ 已偵測影片位置：'+ts+'</div>':'')+'<textarea id="__rc_n" rows="2" placeholder="補一句記憶備註（選填）..." style="width:100%;box-sizing:border-box;background:#27272a;color:#f4f4f5;border:1px solid #3f3f46;border-radius:8px;padding:6px 8px;font-size:12px;margin-bottom:10px;resize:none;"></textarea><div style="display:flex;gap:8px;"><button id="__rc_app" style="flex:1;background:#2563eb;color:#fff;border:0;border-radius:8px;padding:8px;font-size:12px;font-weight:600;cursor:pointer;">存進拾憶 APP</button><button id="__rc_line" style="flex:1;background:#16a34a;color:#fff;border:0;border-radius:8px;padding:8px;font-size:12px;font-weight:600;cursor:pointer;">傳到 LINE</button></div>';d.children[1].textContent=t;document.body.appendChild(d);d.querySelector('#__rc_x').onclick=function(){d.remove();};d.querySelector('#__rc_app').onclick=function(){var note=d.querySelector('#__rc_n').value.trim();var p={url:u,title:t,text:sel.slice(0,700),t:sec,note:note};window.open(app+'#capture='+encodeURIComponent(JSON.stringify(p)),'_blank');d.remove();};d.querySelector('#__rc_line').onclick=function(){var note=d.querySelector('#__rc_n').value.trim();var lu=u;if(sec&&/youtu\\.?be/.test(lu)&&!/[?&]t=/.test(lu)){lu+=(lu.indexOf('?')>-1?'&':'?')+'t='+sec;}var msg='📌 '+t+(ts?'\\n⏱️ 播放位置：'+ts:'')+(sel?'\\n💡 重點：'+sel.slice(0,220):'')+(note?'\\n📝 備註：'+note:'')+'\\n🔗 '+lu;window.open('https://line.me/R/share?text='+encodeURIComponent(msg),'_blank','noopener');d.remove();};})();`;
+        return 'javascript:' + code;
+      }
+
+      function createItemFromPayload({ url, title, source, rawContent, note, timestampSec, author }) {
+        const resolvedSource = source || detectSourceFromUrl(url);
+        const isVideo = resolvedSource === 'youtube' || resolvedSource === 'instagram';
+        let cleanTitle = (title || '').trim();
+        if (!cleanTitle) {
+          try {
+            const u = new URL(url);
+            cleanTitle = `來自 ${u.hostname.replace(/^www\./, '')} 的收藏內容`;
+          } catch {
+            cleanTitle = '新收錄的記憶內容';
+          }
+        }
+
+        const detectedSec = typeof timestampSec === 'number' && !isNaN(timestampSec)
+          ? Math.max(0, Math.floor(timestampSec))
+          : parseYouTubeTimestamp(url);
+
+        const rawLines = (rawContent || '').trim()
+          ? rawContent.trim().split(/\n+/).map((l) => l.trim()).filter(Boolean)
+          : [
+              `${isVideo ? (detectedSec ? formatSeconds(detectedSec) : '00:45') : '第 1 段'} 核心重點整理：「${cleanTitle}」的關鍵步驟與重點摘錄。`,
+              `${isVideo ? formatSeconds((detectedSec || 45) + 150) : '第 2 段'} 實務建議與注意事項：已建立全文索引，隨時可用口語問題快速定位。`,
+              `${isVideo ? formatSeconds((detectedSec || 45) + 310) : '第 3 段'} 延伸應用與總結：可直接標記重點、寫下個人記憶備註或一鍵轉傳 LINE。`
+            ];
+
+        const segments = rawLines.map((line, i) => {
+          const timeMatch = line.match(/^(\d{1,2}:\d{2})\s*(.*)$/);
+          const paraMatch = line.match(/^(第\s*\d+\s*段)[：:]?\s*(.*)$/);
+          let baseSec = detectedSec !== null ? detectedSec + i * 140 : 45 + i * 160;
+          let loc = isVideo ? formatSeconds(baseSec) : `第 ${i + 1} 段`;
+          let seconds = isVideo ? baseSec : null;
+          let body = line;
+          if (timeMatch) {
+            loc = timeMatch[1];
+            const [mm, ss] = loc.split(':').map(Number);
+            seconds = mm * 60 + ss;
+            body = timeMatch[2] || line;
+          } else if (paraMatch) {
+            loc = paraMatch[1];
+            body = paraMatch[2] || line;
+          }
+          const heading = body.length > 18 ? body.slice(0, 18) + '…' : body;
+          return { id: `seg-${Date.now()}-${Math.floor(Math.random() * 1000)}-${i}`, loc, seconds, heading, text: body, highlighted: i === 0 };
+        });
+
+        const summary3 = segments.slice(0, 3).map((s) => s.text);
+        while (summary3.length < 3) {
+          summary3.push(`已建立「${cleanTitle}」的全文與關鍵字索引，隨時可透過口語提問定位。`);
+        }
+
+        const inferredTags = [];
+        const fullText = (cleanTitle + ' ' + (rawContent || '') + ' ' + (note || '')).toLowerCase();
+        if (/睡眠|咖啡因/.test(fullText)) inferredTags.push('睡眠科學', '健康習慣');
+        if (/etf|投資|股債|複利/.test(fullText)) inferredTags.push('投資理財', 'ETF');
+        if (/咖啡|手沖/.test(fullText)) inferredTags.push('咖啡生活');
+        if (/台北|東京|日本|自由行|護照/.test(fullText)) inferredTags.push('旅遊筆記');
+        if (/減脂|高蛋白|外食/.test(fullText)) inferredTags.push('減脂飲食');
+        if (/除濕機|除溼機|冷氣|家電/.test(fullText)) inferredTags.push('居家家電');
+        if (/拉麵|美食/.test(fullText)) inferredTags.push('美食清單');
+        if (/mac|電腦|ai|寫程式/.test(fullText)) inferredTags.push('數位工具');
+        if (!inferredTags.length) inferredTags.push(SOURCE_META[resolvedSource].label, '書籤收錄');
+
+        const maxSec = segments.reduce((m, s) => (typeof s.seconds === 'number' && s.seconds > m ? s.seconds : m), 600);
+        const durMin = isVideo ? Math.max(10, Math.ceil((maxSec + 120) / 60)) : Math.max(3, segments.length * 2);
+
+        return {
+          id: `item-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          title: cleanTitle,
+          source: resolvedSource,
+          author: author || '由連結自動擷取',
+          url,
+          savedDaysAgo: 0,
+          savedDateLabel: '2026/12/25（剛剛收藏）',
+          durationMinutes: durMin,
+          durationLabel: isVideo ? formatSeconds(durMin * 60) : `閱讀 ${durMin} 分鐘`,
+          archived: false,
+          read: false,
+          tags: Array.from(new Set(inferredTags)).slice(0, 3),
+          summary3,
+          note: (note || '').trim(),
+          segments
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed.items)) return parsed;
+          }
+        } catch (e) { /* ignore storage errors */ }
+        return {
+          items: JSON.parse(JSON.stringify(SEED_ITEMS)),
+          savedMinutes: 0
+        };
+      }
+
+      function persistState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) { /* ignore quota errors */ }
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function extractQueryTokens(rawQuery) {
+        const q = rawQuery.trim().toLowerCase();
+        if (!q) return { tokens: [], expanded: [], timeIntent: null, sourceIntent: null };
+
+        let timeIntent = null;
+        if (/上個月|上月|一個月前|30天|很久以前/.test(q)) timeIntent = 'last_month';
+        else if (/最近|這週|這幾天|剛存/.test(q)) timeIntent = 'recent';
+
+        let sourceIntent = null;
+        if (/影片|youtube|yt|片/.test(q)) sourceIntent = 'youtube';
+        else if (/文章|網頁/.test(q)) sourceIntent = 'web';
+        else if (/threads|脆/.test(q)) sourceIntent = 'threads';
+        else if (/ig|instagram|reels/.test(q)) sourceIntent = 'instagram';
+
+        // Clean punctuation & stopwords
+        let cleaned = q.replace(/[？?！!，,。.\s「」『』()（）\/]+/g, ' ');
+        // Keep domain phrases from SYNONYM_GROUPS directly if matched in query
+        const matchedTokens = new Set();
+        SYNONYM_GROUPS.forEach((group) => {
+          group.forEach((term) => {
+            if (q.includes(term.toLowerCase())) {
+              matchedTokens.add(term.toLowerCase());
+            }
+          });
+        });
+
+        // Also split remaining Chinese/English words
+        cleaned.split(' ').forEach((part) => {
+          let p = part;
+          STOP_WORDS.forEach((sw) => {
+            p = p.split(sw).join(' ');
+          });
+          p.split(' ').forEach((sub) => {
+            const s = sub.trim();
+            if (s.length >= 2) {
+              matchedTokens.add(s);
+              // Add 2-char CJK bigrams for fuzzy natural-language recall
+              if (/^[\u4e00-\u9fff]+$/.test(s) && s.length > 2) {
+                for (let i = 0; i < s.length - 1; i++) {
+                  const bg = s.slice(i, i + 2);
+                  if (!STOP_WORDS.includes(bg)) matchedTokens.add(bg);
+                }
+              }
+            }
+          });
+        });
+
+        const tokens = Array.from(matchedTokens);
+        const expanded = new Set(tokens);
+        SYNONYM_GROUPS.forEach((group) => {
+          const hitInGroup = group.some((term) => tokens.some((t) => term.toLowerCase().includes(t) || t.includes(term.toLowerCase())));
+          if (hitInGroup) {
+            group.forEach((term) => expanded.add(term.toLowerCase()));
+          }
+        });
+
+        return { tokens, expanded: Array.from(expanded), timeIntent, sourceIntent };
+      }
+
+      function highlightText(text, tokens) {
+        const html = escapeHtml(text);
+        if (!tokens || !tokens.length) return html;
+        const sorted = [...tokens]
+          .filter((t) => t.length >= 2)
+          .sort((a, b) => b.length - a.length)
+          .slice(0, 10)
+          .map((tok) => tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        if (!sorted.length) return html;
+        const re = new RegExp(`(${sorted.join('|')})`, 'gi');
+        return html.replace(re, '<mark class="kw-hit">$1</mark>');
+      }
+
+      function runSemanticSearch(query) {
+        const parsed = extractQueryTokens(query);
+        if (!parsed.tokens.length && !parsed.timeIntent && !parsed.sourceIntent) {
+          return { parsed, hits: [] };
+        }
+
+        const hits = [];
+        state.items.forEach((item) => {
+          let itemBaseScore = 0;
+          const titleLower = item.title.toLowerCase();
+          const tagsLower = item.tags.join(' ').toLowerCase();
+          const noteLower = (item.note || '').toLowerCase();
+          const summaryLower = item.summary3.join(' ').toLowerCase();
+
+          parsed.tokens.forEach((tok) => {
+            if (titleLower.includes(tok)) itemBaseScore += 6;
+            if (tagsLower.includes(tok)) itemBaseScore += 4;
+            if (noteLower.includes(tok)) itemBaseScore += 4;
+            if (summaryLower.includes(tok)) itemBaseScore += 3;
+          });
+
+          if (parsed.timeIntent === 'last_month' && item.savedDaysAgo >= 20 && item.savedDaysAgo <= 55) {
+            itemBaseScore += 3;
+          } else if (parsed.timeIntent === 'recent' && item.savedDaysAgo <= 14) {
+            itemBaseScore += 3;
+          }
+
+          if (parsed.sourceIntent && item.source === parsed.sourceIntent) {
+            itemBaseScore += 2.5;
+          }
+
+          // Score every segment to find exact timestamp / paragraph
+          let bestSeg = null;
+          let bestSegScore = 0;
+
+          item.segments.forEach((seg) => {
+            const segText = (seg.heading + ' ' + seg.text).toLowerCase();
+            let sScore = 0;
+            parsed.tokens.forEach((tok) => {
+              if (segText.includes(tok)) sScore += 7;
+            });
+            parsed.expanded.forEach((syn) => {
+              if (!parsed.tokens.includes(syn) && segText.includes(syn)) sScore += 2;
+            });
+            if (sScore > bestSegScore) {
+              bestSegScore = sScore;
+              bestSeg = seg;
+            }
+          });
+
+          const totalScore = itemBaseScore + bestSegScore;
+          if (totalScore >= 5) {
+            hits.push({
+              item,
+              segment: bestSeg || item.segments[0],
+              score: totalScore
+            });
+          }
+        });
+
+        hits.sort((a, b) => b.score - a.score);
+        return { parsed, hits };
+      }
+
+      function getStaleItems() {
+        return state.items.filter((it) => !it.archived && !it.read && it.savedDaysAgo >= 30);
+      }
+
+      function getFilteredItems() {
+        return state.items.filter((it) => {
+          if (filterSource !== 'all' && it.source !== filterSource) return false;
+          if (filterStatus === 'active' && it.archived) return false;
+          if (filterStatus === 'stale' && (it.archived || it.read || it.savedDaysAgo < 30)) return false;
+          if (filterStatus === 'archived' && !it.archived) return false;
+          if (currentQuery.trim()) {
+            const res = runSemanticSearch(currentQuery);
+            return res.hits.some((h) => h.item.id === it.id);
+          }
+          return true;
+        });
+      }
+
+      function formatSeconds(sec) {
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function renderTabs() {
+        const staleCount = getStaleItems().length;
+        document.getElementById('stale-badge-desktop').textContent = staleCount;
+        document.getElementById('stale-badge-mobile').textContent = staleCount;
+
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          const isActive = btn.dataset.tab === activeTab;
+          btn.classList.toggle('bg-[var(--card)]', isActive);
+          btn.classList.toggle('text-[var(--foreground)]', isActive);
+          btn.classList.toggle('shadow-xs', isActive);
+          btn.classList.toggle('text-[var(--muted-foreground)]', !isActive);
+        });
+
+        document.querySelectorAll('.tab-btn-mobile').forEach((btn) => {
+          const isActive = btn.dataset.tab === activeTab;
+          btn.classList.toggle('bg-[var(--card)]', isActive);
+          btn.classList.toggle('border-[var(--primary)]', isActive);
+          btn.classList.toggle('text-[var(--foreground)]', isActive);
+          btn.classList.toggle('text-[var(--muted-foreground)]', !isActive);
+        });
+
+        document.getElementById('view-vault').classList.toggle('hidden', activeTab !== 'vault');
+        document.getElementById('view-triage').classList.toggle('hidden', activeTab !== 'triage');
+        document.getElementById('view-connect').classList.toggle('hidden', activeTab !== 'connect');
+        document.getElementById('search-bar-wrap').classList.toggle('hidden', activeTab !== 'vault');
+      }
+
+      function renderFilters() {
+        document.querySelectorAll('.filter-source-btn').forEach((btn) => {
+          const isActive = btn.dataset.source === filterSource;
+          btn.classList.toggle('bg-[var(--primary)]', isActive);
+          btn.classList.toggle('text-[var(--primary-foreground)]', isActive);
+          btn.classList.toggle('border-[var(--primary)]', isActive);
+          btn.classList.toggle('bg-[var(--card)]', !isActive);
+          btn.classList.toggle('text-[var(--muted-foreground)]', !isActive);
+          btn.classList.toggle('border-[var(--border)]', !isActive);
+        });
+        document.getElementById('filter-status').value = filterStatus;
+      }
+
+      function renderSemanticBox() {
+        const box = document.getElementById('semantic-answer-box');
+        const clearBtn = document.getElementById('btn-clear-search');
+        const q = currentQuery.trim();
+        clearBtn.classList.toggle('hidden', !q);
+
+        if (!q) {
+          box.classList.add('hidden');
+          return;
+        }
+
+        const { parsed, hits } = runSemanticSearch(q);
+        box.classList.remove('hidden');
+
+        const intentParts = [];
+        if (parsed.tokens.length) intentParts.push(`核心概念：${parsed.tokens.slice(0, 4).join('、')}`);
+        if (parsed.timeIntent === 'last_month') intentParts.push('時間條件：約 1 個月前');
+        if (parsed.timeIntent === 'recent') intentParts.push('時間條件：近期收藏');
+        if (parsed.sourceIntent) intentParts.push(`來源偏好：${SOURCE_META[parsed.sourceIntent].label}`);
+
+        document.getElementById('semantic-intent-note').textContent =
+          hits.length
+            ? `找到 ${hits.length} 筆精準片段` + (intentParts.length ? ` · ${intentParts.join(' · ')}` : '')
+            : '找不到完全吻合的片段，建議換個日常說法或清除篩選試試。';
+
+        const listEl = document.getElementById('semantic-hits-list');
+        if (!hits.length) {
+          listEl.innerHTML = `<div class="col-span-full text-xs text-[var(--muted-foreground)] py-2">目前記憶庫中還沒有相關記錄，可點右上角「收錄連結」新增後立即搜尋。</div>`;
+          return;
+        }
+
+        listEl.innerHTML = hits.slice(0, 4).map((h) => {
+          const meta = SOURCE_META[h.item.source] || SOURCE_META.web;
+          return `
+            <button type="button"
+              data-jump-item="${escapeHtml(h.item.id)}"
+              data-jump-seg="${escapeHtml(h.segment.id)}"
+              class="jump-hit-btn text-left p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] transition-colors cursor-pointer flex flex-col gap-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="px-1.5 py-0.5 rounded text-xs font-medium ${meta.badgeClass} shrink-0">${meta.label}</span>
+                  <span class="text-xs font-semibold text-[var(--primary)] shrink-0">定位：${escapeHtml(h.segment.loc)}</span>
+                </div>
+                <span class="text-xs text-[var(--muted-foreground)] shrink-0">${escapeHtml(h.item.savedDaysAgo)} 天前</span>
+              </div>
+              <div class="text-xs font-medium text-[var(--foreground)] line-clamp-1">${highlightText(h.item.title, parsed.tokens)}</div>
+              <p class="text-xs text-[var(--muted-foreground)] line-clamp-2 leading-relaxed">
+                「${highlightText(h.segment.text, parsed.tokens)}」
+              </p>
+            </button>
+          `;
+        }).join('');
+      }
+
+      function renderItemsList() {
+        const items = getFilteredItems();
+        const listEl = document.getElementById('items-list');
+        const emptyEl = document.getElementById('items-empty');
+        document.getElementById('vault-count-label').textContent = `共 ${items.length} 筆`;
+
+        if (!items.length) {
+          listEl.innerHTML = '';
+          emptyEl.classList.remove('hidden');
+          document.getElementById('detail-content').innerHTML = `
+            <div class="p-10 text-center text-xs text-[var(--muted-foreground)]">
+              請從左側選擇一筆收藏，或新增連結檢視完整逐字稿與重點。
+            </div>`;
+          return;
+        }
+        emptyEl.classList.add('hidden');
+
+        if (!items.some((it) => it.id === selectedItemId)) {
+          selectedItemId = items[0].id;
+          activeSegmentId = null;
+        }
+
+        const tokens = currentQuery.trim() ? extractQueryTokens(currentQuery).tokens : [];
+
+        listEl.innerHTML = items.map((item) => {
+          const meta = SOURCE_META[item.source] || SOURCE_META.web;
+          const isSelected = item.id === selectedItemId;
+          const isStale = !item.archived && !item.read && item.savedDaysAgo >= 30;
+          return `
+            <article
+              data-select-id="${escapeHtml(item.id)}"
+              class="vault-card p-3.5 rounded-xl bg-[var(--card)] border ${isSelected ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]/30' : 'border-[var(--border)] hover:border-[var(--muted-foreground)]/50'} transition-all cursor-pointer flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-md text-xs font-medium ${meta.badgeClass}">${meta.label}</span>
+                  ${isStale ? `<span class="px-2 py-0.5 rounded-md text-xs font-medium badge-stale">超過 30 天未讀</span>` : ''}
+                  ${item.archived ? `<span class="px-2 py-0.5 rounded-md text-xs font-medium badge-archived">已歸檔</span>` : ''}
+                </div>
+                <span class="text-xs text-[var(--muted-foreground)] tabular-nums shrink-0">${escapeHtml(item.durationLabel)}</span>
+              </div>
+
+              <h3 class="text-sm font-semibold leading-snug text-[var(--foreground)]">
+                ${highlightText(item.title, tokens)}
+              </h3>
+
+              <p class="text-xs text-[var(--muted-foreground)] line-clamp-2 leading-relaxed">
+                ${highlightText(item.summary3[0], tokens)}
+              </p>
+
+              <div class="flex items-center justify-between gap-2 pt-1 text-xs text-[var(--muted-foreground)]">
+                <div class="flex items-center gap-1.5 overflow-hidden">
+                  ${item.tags.slice(0, 3).map((t) => `<span class="px-1.5 py-0.5 rounded surface-subtle truncate">#${escapeHtml(t)}</span>`).join('')}
+                </div>
+                <span class="shrink-0 tabular-nums">${item.savedDaysAgo === 0 ? '剛剛收藏' : `${item.savedDaysAgo} 天前`}</span>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function renderDetailPane() {
+        const listPane = document.getElementById('vault-list-pane');
+        const detailPane = document.getElementById('vault-detail-pane');
+        const isDesktop = window.innerWidth >= 1024;
+
+        if (!isDesktop) {
+          listPane.classList.toggle('hidden', mobileViewingDetail);
+          detailPane.classList.toggle('hidden', !mobileViewingDetail);
+        } else {
+          listPane.classList.remove('hidden');
+          detailPane.classList.remove('hidden');
+        }
+
+        const item = state.items.find((it) => it.id === selectedItemId);
+        const detailEl = document.getElementById('detail-content');
+        if (!item) {
+          detailEl.innerHTML = `<div class="p-10 text-center text-xs text-[var(--muted-foreground)]">選擇左側項目以檢視逐字稿、AI 摘要與重點定位。</div>`;
+          return;
+        }
+
+        const meta = SOURCE_META[item.source] || SOURCE_META.web;
+        const isVideo = item.source === 'youtube' || item.source === 'instagram';
+        const totalSec = Math.max(120, item.durationMinutes * 60);
+        const activeSeg = item.segments.find((s) => s.id === activeSegmentId) || item.segments[0];
+        if (isVideo && activeSeg && typeof activeSeg.seconds === 'number') {
+          activePlaybackSeconds = activeSeg.seconds;
+        }
+        const pct = Math.min(100, Math.round((activePlaybackSeconds / totalSec) * 100));
+        const tokens = currentQuery.trim() ? extractQueryTokens(currentQuery).tokens : [];
+
+        detailEl.innerHTML = `
+          <!-- Detail Header -->
+          <div class="p-4 sm:p-5 border-b border-[var(--border)] flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <button id="btn-mobile-back" type="button" class="lg:hidden px-2 py-1 rounded-lg surface-subtle border border-[var(--border)] text-xs font-medium cursor-pointer shrink-0">
+                  ← 返回列表
+                </button>
+                <span class="px-2 py-0.5 rounded-md text-xs font-medium ${meta.badgeClass} shrink-0">${meta.label}</span>
+                <span class="text-xs text-[var(--muted-foreground)] truncate">${escapeHtml(item.author)} · ${escapeHtml(item.savedDateLabel)}</span>
+              </div>
+
+              <div class="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
+                <button type="button" data-action="share-line" data-id="${escapeHtml(item.id)}"
+                  class="detail-action-btn px-2.5 py-1 rounded-lg text-xs font-medium badge-line border border-[var(--border)] hover:opacity-90 cursor-pointer transition-opacity">
+                  傳到 LINE
+                </button>
+                <button type="button" data-action="copy-line" data-id="${escapeHtml(item.id)}"
+                  class="detail-action-btn px-2.5 py-1 rounded-lg text-xs border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer transition-colors hidden sm:inline-flex">
+                  複製摘要
+                </button>
+                <button type="button" data-action="toggle-archive" data-id="${escapeHtml(item.id)}"
+                  class="detail-action-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer transition-colors">
+                  ${item.archived ? '移回未歸檔' : '標記已讀歸檔'}
+                </button>
+                <button type="button" data-action="delete-item" data-id="${escapeHtml(item.id)}"
+                  class="detail-action-btn px-2 py-1 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--error)] border border-transparent hover:border-[var(--border)] cursor-pointer" title="刪除項目">
+                  刪除
+                </button>
+              </div>
+            </div>
+
+            <h2 class="text-base sm:text-lg font-semibold leading-snug">${highlightText(item.title, tokens)}</h2>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${item.tags.map((tag) => `
+                <button type="button" data-tag-query="${escapeHtml(tag)}" class="tag-filter-btn px-2 py-0.5 rounded-md text-xs surface-subtle text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+                  #${escapeHtml(tag)}
+                </button>
+              `).join('')}
+              <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="ml-auto text-xs text-[var(--link)] hover:underline">
+                開啟原始連結 ↗
+              </a>
+            </div>
+          </div>
+
+          <!-- Simulated Video Timeline Player (for YouTube / IG) -->
+          ${isVideo ? `
+            <div class="px-4 sm:px-5 py-3.5 border-b border-[var(--border)] surface-subtle flex flex-col gap-2">
+              <div class="flex items-center justify-between text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shrink-0">
+                    <svg class="w-3 h-3 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                  </span>
+                  <span class="font-medium truncate">時間軸定位預覽：${escapeHtml(activeSeg ? activeSeg.heading : '')}</span>
+                </div>
+                <span id="player-time-readout" class="font-mono tabular-nums text-[var(--primary)] font-semibold shrink-0">
+                  ${formatSeconds(activePlaybackSeconds)} / ${escapeHtml(item.durationLabel.replace(' Reels', ''))}
+                </span>
+              </div>
+              <div class="relative w-full h-2 rounded-full bg-[var(--border)] overflow-visible">
+                <div id="player-progress-fill" class="h-full rounded-full bg-[var(--primary)] transition-all duration-300" style="width: ${pct}%"></div>
+                ${item.segments.filter((s) => typeof s.seconds === 'number').map((s) => {
+                  const markPct = Math.min(98, Math.max(2, Math.round((s.seconds / totalSec) * 100)));
+                  const isCur = s.id === (activeSeg && activeSeg.id);
+                  return `<button type="button" data-seg-jump="${escapeHtml(s.id)}" title="${escapeHtml(s.loc)} ${escapeHtml(s.heading)}"
+                    class="timeline-dot absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-[var(--card)] cursor-pointer transition-transform hover:scale-125 ${isCur ? 'bg-[var(--primary)] scale-125' : 'bg-[var(--muted-foreground)]'}"
+                    style="left: ${markPct}%"></button>`;
+                }).join('')}
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)]">點擊時間軸圓點或下方任意時間碼，即可直接定位重點逐字稿。</p>
+            </div>
+          ` : ''}
+
+          <!-- 3-Sentence AI Digest -->
+          <div class="p-4 sm:p-5 border-b border-[var(--border)]">
+            <div class="flex items-center justify-between mb-2.5">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">AI 三句重點速讀</h3>
+              <span class="text-xs text-[var(--muted-foreground)]">自動擷取 · 免手動整理</span>
+            </div>
+            <ol class="space-y-2 text-xs sm:text-sm leading-relaxed">
+              ${item.summary3.map((line, idx) => `
+                <li class="flex items-start gap-2.5">
+                  <span class="w-5 h-5 rounded-full surface-primary-soft text-[var(--primary)] text-xs font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">${idx + 1}</span>
+                  <span>${highlightText(line, tokens)}</span>
+                </li>
+              `).join('')}
+            </ol>
+          </div>
+
+          <!-- Transcript / Paragraphs with Precise Jump -->
+          <div class="p-4 sm:p-5 border-b border-[var(--border)]">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+                ${isVideo ? '時間軸逐字稿與關鍵段落' : '全文重點段落索引'}
+              </h3>
+              <span class="text-xs text-[var(--muted-foreground)]">點擊段落可標記螢光重點</span>
+            </div>
+            <div class="flex flex-col gap-2.5">
+              ${item.segments.map((seg) => {
+                const isActive = seg.id === activeSegmentId;
+                return `
+                  <div id="seg-${escapeHtml(seg.id)}"
+                    data-seg-id="${escapeHtml(seg.id)}"
+                    class="segment-row p-3 rounded-lg border border-[var(--border)] transition-all ${seg.highlighted ? 'segment-highlighted' : ''} ${isActive ? 'segment-hit-pulse' : ''}">
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                      <button type="button" data-seg-jump="${escapeHtml(seg.id)}"
+                        class="seg-loc-btn inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer">
+                        <span class="px-1.5 py-0.5 rounded surface-primary-soft font-mono tabular-nums">${escapeHtml(seg.loc)}</span>
+                        <span>${highlightText(seg.heading, tokens)}</span>
+                      </button>
+                      <button type="button" data-toggle-hl="${escapeHtml(seg.id)}"
+                        class="toggle-hl-btn text-xs px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--warning)] cursor-pointer shrink-0 ${seg.highlighted ? 'badge-stale' : 'text-[var(--muted-foreground)]'}">
+                        ${seg.highlighted ? '已畫重點' : '畫重點'}
+                      </button>
+                    </div>
+                    <p class="text-xs sm:text-sm text-[var(--foreground)]/90 leading-relaxed">
+                      ${highlightText(seg.text, tokens)}
+                    </p>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Personal Memory Note -->
+          <div class="p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-2">
+              <label for="item-note-input" class="text-xs font-semibold text-[var(--muted-foreground)]">我的記憶備註（同步加入口語搜尋）</label>
+              <span id="note-saved-hint" class="text-xs text-[var(--success)] opacity-0 transition-opacity">已儲存</span>
+            </div>
+            <textarea id="item-note-input" data-note-item="${escapeHtml(item.id)}" rows="2"
+              placeholder="寫下你為什麼存這篇、什麼時候會用到（例如：下次搬家或出國前要看）..."
+              class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)] resize-none">${escapeHtml(item.note || '')}</textarea>
+          </div>
+        `;
+
+        if (activeSegmentId) {
+          const segEl = document.getElementById(`seg-${activeSegmentId}`);
+          if (segEl) {
+            setTimeout(() => segEl.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+          }
+        }
+      }
+
+      function renderTriageView() {
+        const stale = getStaleItems();
+        const listEl = document.getElementById('triage-list');
+        const emptyEl = document.getElementById('triage-empty');
+        const archiveAllBtn = document.getElementById('btn-archive-all-stale');
+
+        document.getElementById('triage-count-pill').textContent = `${stale.length} 筆待整理`;
+        document.getElementById('saved-minutes-display').textContent = `${state.savedMinutes} 分鐘`;
+        archiveAllBtn.classList.toggle('hidden', stale.length === 0);
+
+        if (!stale.length) {
+          listEl.innerHTML = '';
+          emptyEl.classList.remove('hidden');
+          return;
+        }
+        emptyEl.classList.add('hidden');
+
+        listEl.innerHTML = stale.map((item) => {
+          const meta = SOURCE_META[item.source] || SOURCE_META.web;
+          return `
+            <article class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 flex flex-col justify-between gap-3.5">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-md text-xs font-medium ${meta.badgeClass}">${meta.label}</span>
+                    <span class="px-2 py-0.5 rounded-md text-xs font-medium badge-stale tabular-nums">已放 ${item.savedDaysAgo} 天未看</span>
+                  </div>
+                  <span class="text-xs text-[var(--muted-foreground)] tabular-nums">原需 ${item.durationMinutes} 分鐘</span>
+                </div>
+
+                <h3 class="text-sm font-semibold leading-snug">${escapeHtml(item.title)}</h3>
+
+                <div class="rounded-lg surface-subtle p-3 space-y-1.5">
+                  <div class="text-xs font-semibold text-[var(--primary)]">3 句速讀精華（省下 ${item.durationMinutes} 分鐘）</div>
+                  <ul class="space-y-1 text-xs leading-relaxed text-[var(--foreground)]/90">
+                    ${item.summary3.map((s, i) => `<li>${i + 1}. ${escapeHtml(s)}</li>`).join('')}
+                  </ul>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]">
+                <button type="button" data-triage-action="archive" data-id="${escapeHtml(item.id)}"
+                  class="triage-btn flex-1 px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                  看過摘要・歸檔留存
+                </button>
+                <button type="button" data-triage-action="snooze" data-id="${escapeHtml(item.id)}"
+                  class="triage-btn px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs hover:border-[var(--primary)] cursor-pointer">
+                  延後 30 天
+                </button>
+                <button type="button" data-triage-action="share-line" data-id="${escapeHtml(item.id)}"
+                  class="triage-btn px-2.5 py-1.5 rounded-lg badge-line border border-[var(--border)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                  傳到 LINE
+                </button>
+                <button type="button" data-triage-action="open" data-id="${escapeHtml(item.id)}"
+                  class="triage-btn px-2.5 py-1.5 rounded-lg text-xs text-[var(--link)] hover:underline cursor-pointer">
+                  查看全文
+                </button>
+                <button type="button" data-triage-action="delete" data-id="${escapeHtml(item.id)}"
+                  class="triage-btn px-2 py-1.5 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer">
+                  刪除
+                </button>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function renderConnectView() {
+        document.querySelectorAll('.bm-mode-btn').forEach((btn) => {
+          const isActive = btn.dataset.bmMode === bmMode;
+          btn.classList.toggle('border-[var(--primary)]', isActive);
+          btn.classList.toggle('surface-primary-soft', isActive);
+          btn.classList.toggle('border-[var(--border)]', !isActive);
+          btn.classList.toggle('bg-[var(--background)]', !isActive);
+        });
+
+        const urlRow = document.getElementById('bm-app-url-row');
+        urlRow.classList.toggle('hidden', bmMode === 'line');
+
+        const urlInput = document.getElementById('bm-app-url-input');
+        if (document.activeElement !== urlInput) {
+          urlInput.value = bmAppUrl;
+        }
+
+        const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+        document.getElementById('bm-url-hint').textContent = isHttp
+          ? '已自動偵測目前網頁網址'
+          : '目前為本機預覽模式，部署到任意靜態空間後貼上網址即可';
+
+        const code = buildBookmarkletCode(bmMode, bmAppUrl);
+        const dragLink = document.getElementById('bookmarklet-drag-link');
+        dragLink.setAttribute('href', code);
+
+        const labelMap = {
+          dual: '＋ 存到拾憶 / LINE',
+          line: '＋ 一鍵傳到 LINE',
+          app: '＋ 一鍵存進拾憶 APP'
+        };
+        document.getElementById('bookmarklet-drag-label').textContent = labelMap[bmMode] || '＋ 存到拾憶';
+        document.getElementById('bookmarklet-code-preview').textContent = code;
+        document.getElementById('backup-count-readout').textContent = `${state.items.length} 筆`;
+        const scDisp = document.getElementById("shortcut-prefix-display");
+        if (scDisp) {
+          const base = (bmAppUrl || "https://freshmen0805-ui.github.io/recall-vault/").replace(/#.*$/, "").replace(/\?.*$/, "");
+          scDisp.textContent = base + "?capture=1&url=";
+        }
+      }
+
+      async function enrichMetadataInBackground(itemId) {
+        const item = state.items.find((i) => i.id === itemId);
+        if (!item || !item.url || !/^https?:\/\//i.test(item.url)) return;
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 3000);
+          const resp = await fetch("https://noembed.com/embed?url=" + encodeURIComponent(item.url), { signal: controller.signal });
+          clearTimeout(timer);
+          if (!resp.ok) return;
+          const data = await resp.json();
+          if (data && data.title) {
+            const target = state.items.find((i) => i.id === itemId);
+            if (!target) return;
+            if (!target.title || target.title.startsWith("來自 ") || target.title === "新收錄的記憶內容") {
+              target.title = data.title;
+            }
+            if (data.author_name) {
+              target.author = data.author_name;
+            }
+            persistState();
+            renderAll();
+            showToast("已自動補齊標題：「" + target.title.slice(0, 18) + (target.title.length > 18 ? "…" : "") + "」");
+          }
+        } catch (e) { /* silent fallback */ }
+      }
+
+      function processIncomingCapture() {
+        let payload = null;
+        try {
+          if (window.location.hash && window.location.hash.startsWith("#capture=")) {
+            const raw = window.location.hash.slice("#capture=".length);
+            payload = JSON.parse(decodeURIComponent(raw));
+          } else {
+            const sp = new URLSearchParams(window.location.search);
+            if (sp.get("capture") === "1" && sp.get("url")) {
+              const rawUrlField = sp.get("url").trim();
+              const urlMatch = rawUrlField.match(/https?:\/\/[^\s]+/i);
+              const extractedUrl = urlMatch ? urlMatch[0].replace(/[),.;，。！？]+$/, "") : rawUrlField;
+              const leftoverText = urlMatch ? rawUrlField.replace(urlMatch[0], "").trim() : "";
+              payload = {
+                url: extractedUrl,
+                title: (sp.get("title") || "").trim() || leftoverText,
+                text: sp.get("text") || "",
+                note: sp.get("note") || "",
+                t: sp.get("t") ? parseInt(sp.get("t"), 10) : null,
+                source: sp.get("source") || ""
+              };
+            }
+          }
+        } catch (e) {
+          payload = null;
+        }
+
+        if (!payload || !payload.url) return false;
+
+        const newItem = createItemFromPayload({
+          url: payload.url,
+          title: payload.title,
+          source: payload.source,
+          rawContent: payload.text,
+          note: payload.note,
+          timestampSec: typeof payload.t === "number" ? payload.t : null,
+          author: "由快速分享收錄"
+        });
+
+        state.items.unshift(newItem);
+        persistState();
+
+        try {
+          window.history.replaceState(null, "", window.location.pathname);
+        } catch (e) {}
+
+        activeTab = "vault";
+        filterSource = "all";
+        filterStatus = "active";
+        currentQuery = "";
+        const searchEl = document.getElementById("memory-search-input");
+        if (searchEl) searchEl.value = "";
+        selectedItemId = newItem.id;
+        activeSegmentId = newItem.segments[0]?.id || null;
+        mobileViewingDetail = true;
+        renderAll();
+        showToast("已自動收錄進記憶庫：「" + newItem.title.slice(0, 18) + (newItem.title.length > 18 ? "…" : "") + "」");
+        if (newItem.title.startsWith("來自 ") || newItem.source === "youtube") {
+          enrichMetadataInBackground(newItem.id);
+        }
+        return true;
+      }
+
+      function renderAll() {
+        renderTabs();
+        renderFilters();
+        renderSemanticBox();
+        renderItemsList();
+        renderDetailPane();
+        renderTriageView();
+        renderConnectView();
+      }
+
+      // Event Delegation & Handlers
+      document.addEventListener('click', (e) => {
+        const tabBtn = e.target.closest('.tab-btn, .tab-btn-mobile, .back-to-vault-btn');
+        if (tabBtn && tabBtn.dataset.tab) {
+          activeTab = tabBtn.dataset.tab;
+          mobileViewingDetail = false;
+          renderAll();
+          return;
+        }
+
+        const sampleBtn = e.target.closest('.sample-query');
+        if (sampleBtn) {
+          const q = sampleBtn.dataset.query;
+          document.getElementById('memory-search-input').value = q;
+          currentQuery = q;
+          filterSource = 'all';
+          filterStatus = 'all';
+          activeTab = 'vault';
+          const res = runSemanticSearch(q);
+          if (res.hits.length) {
+            selectedItemId = res.hits[0].item.id;
+            activeSegmentId = res.hits[0].segment.id;
+          }
+          renderAll();
+          return;
+        }
+
+        const jumpHit = e.target.closest('.jump-hit-btn');
+        if (jumpHit) {
+          selectedItemId = jumpHit.dataset.jumpItem;
+          activeSegmentId = jumpHit.dataset.jumpSeg;
+          mobileViewingDetail = true;
+          renderItemsList();
+          renderDetailPane();
+          return;
+        }
+
+        const sourceBtn = e.target.closest('.filter-source-btn');
+        if (sourceBtn) {
+          filterSource = sourceBtn.dataset.source;
+          renderAll();
+          return;
+        }
+
+        const card = e.target.closest('.vault-card');
+        if (card) {
+          selectedItemId = card.dataset.selectId;
+          activeSegmentId = null;
+          mobileViewingDetail = true;
+          const item = state.items.find((i) => i.id === selectedItemId);
+          if (item && !item.read) {
+            item.read = true;
+            persistState();
+          }
+          renderAll();
+          return;
+        }
+
+        if (e.target.closest('#btn-mobile-back')) {
+          mobileViewingDetail = false;
+          renderDetailPane();
+          return;
+        }
+
+        const segJump = e.target.closest('[data-seg-jump]');
+        if (segJump) {
+          activeSegmentId = segJump.dataset.segJump;
+          renderDetailPane();
+          return;
+        }
+
+        const hlBtn = e.target.closest('.toggle-hl-btn');
+        if (hlBtn) {
+          const segId = hlBtn.dataset.toggleHl;
+          const item = state.items.find((i) => i.id === selectedItemId);
+          if (item) {
+            const seg = item.segments.find((s) => s.id === segId);
+            if (seg) {
+              seg.highlighted = !seg.highlighted;
+              persistState();
+              renderDetailPane();
+              showToast(seg.highlighted ? '已標記重點段落' : '已取消重點標記');
+            }
+          }
+          return;
+        }
+
+        const tagBtn = e.target.closest('.tag-filter-btn');
+        if (tagBtn) {
+          const tag = tagBtn.dataset.tagQuery;
+          document.getElementById('memory-search-input').value = tag;
+          currentQuery = tag;
+          filterStatus = 'all';
+          mobileViewingDetail = false;
+          renderAll();
+          return;
+        }
+
+        const detailAct = e.target.closest('.detail-action-btn');
+        if (detailAct) {
+          const id = detailAct.dataset.id;
+          const act = detailAct.dataset.action;
+          const idx = state.items.findIndex((i) => i.id === id);
+          if (idx === -1) return;
+          const item = state.items[idx];
+          const activeSeg = item.segments.find((s) => s.id === activeSegmentId) || item.segments[0];
+          if (act === 'share-line') {
+            openLineShare(formatLineShareText(item, activeSeg));
+          } else if (act === 'copy-line') {
+            copyTextToClipboard(formatLineShareText(item, activeSeg), '已複製 LINE 摘要格式，可直接貼給好友或自己的群組');
+          } else if (act === 'toggle-archive') {
+            item.archived = !item.archived;
+            item.read = true;
+            persistState();
+            showToast(item.archived ? '已歸檔（仍可隨時口語搜尋）' : '已移回未歸檔列表');
+            renderAll();
+          } else if (act === 'delete-item') {
+            state.items.splice(idx, 1);
+            selectedItemId = state.items[0]?.id || null;
+            mobileViewingDetail = false;
+            persistState();
+            showToast('已從記憶庫刪除');
+            renderAll();
+          }
+          return;
+        }
+
+        const triageBtn = e.target.closest('.triage-btn');
+        if (triageBtn) {
+          const id = triageBtn.dataset.id;
+          const act = triageBtn.dataset.triageAction;
+          const idx = state.items.findIndex((i) => i.id === id);
+          if (idx === -1) return;
+          const item = state.items[idx];
+          if (act === 'archive') {
+            item.archived = true;
+            item.read = true;
+            state.savedMinutes += item.durationMinutes;
+            persistState();
+            showToast(`已歸檔，為你省下約 ${item.durationMinutes} 分鐘（仍可搜尋）`);
+            renderAll();
+          } else if (act === 'snooze') {
+            item.savedDaysAgo = 0;
+            item.savedDateLabel = '2026/12/25（已延後 30 天）';
+            persistState();
+            showToast('已延後 30 天提醒');
+            renderAll();
+          } else if (act === 'share-line') {
+            openLineShare(formatLineShareText(item, item.segments[0]));
+          } else if (act === 'open') {
+            activeTab = 'vault';
+            filterSource = 'all';
+            filterStatus = 'all';
+            selectedItemId = item.id;
+            item.read = true;
+            mobileViewingDetail = true;
+            persistState();
+            renderAll();
+          } else if (act === 'delete') {
+            state.items.splice(idx, 1);
+            persistState();
+            showToast('已永久清除該項目');
+            renderAll();
+          }
+          return;
+        }
+
+        const bmModeBtn = e.target.closest('.bm-mode-btn');
+        if (bmModeBtn) {
+          bmMode = bmModeBtn.dataset.bmMode;
+          renderConnectView();
+          return;
+        }
+
+        const simBmBtn = e.target.closest('.sim-bm-btn');
+        if (simBmBtn) {
+          const preset = SIM_BOOKMARKLET_PRESETS[simBmBtn.dataset.simBm];
+          const target = simBmBtn.dataset.simTarget;
+          if (!preset) return;
+          if (target === 'line') {
+            const tempItem = createItemFromPayload({
+              url: preset.url,
+              title: preset.title,
+              source: preset.source,
+              rawContent: preset.text,
+              note: preset.note,
+              timestampSec: preset.t
+            });
+            openLineShare(formatLineShareText(tempItem, tempItem.segments[0]));
+          } else {
+            // Trigger the real URL hash capture receiver
+            window.location.hash = 'capture=' + encodeURIComponent(JSON.stringify(preset));
+            processIncomingCapture();
+          }
+          return;
+        }
+
+        const presetBtn = e.target.closest('.preset-share');
+        if (presetBtn) {
+          const p = SHARE_PRESETS[presetBtn.dataset.preset];
+          if (p) {
+            document.getElementById('cap-url').value = p.url;
+            document.getElementById('cap-source').value = p.source;
+            document.getElementById('cap-title').value = p.title;
+            document.getElementById('cap-content').value = p.content;
+          }
+          return;
+        }
+      });
+
+      // Bookmarklet drag button click guard & copy
+      document.getElementById('bookmarklet-drag-link').addEventListener('click', (e) => {
+        e.preventDefault();
+        showToast('請按住這顆按鈕直接「拖曳」到瀏覽器書籤列，或按右側「複製書籤程式碼」');
+      });
+
+      const scBtn = document.getElementById("btn-copy-shortcut-url");
+      if (scBtn) {
+        scBtn.addEventListener("click", () => {
+          const base = (bmAppUrl || "https://freshmen0805-ui.github.io/recall-vault/").replace(/#.*$/, "").replace(/\?.*$/, "");
+          const prefix = base + "?capture=1&url=";
+          copyTextToClipboard(prefix, "已複製 iPhone 捷徑開頭網址！");
+        });
+      }
+
+      document.getElementById('btn-copy-bookmarklet').addEventListener('click', () => {
+        const code = buildBookmarkletCode(bmMode, bmAppUrl);
+        copyTextToClipboard(code, '已複製書籤列程式碼！請在瀏覽器新增書籤並貼到「網址」欄');
+      });
+
+      document.getElementById('bm-app-url-input').addEventListener('input', (e) => {
+        bmAppUrl = e.target.value.trim();
+        try { localStorage.setItem('recall_vault_app_url', bmAppUrl); } catch (err) {}
+        renderConnectView();
+      });
+
+      document.getElementById('btn-bm-use-current').addEventListener('click', () => {
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          bmAppUrl = window.location.origin + window.location.pathname;
+        } else {
+          bmAppUrl = window.location.href.split('#')[0].split('?')[0];
+        }
+        try { localStorage.setItem('recall_vault_app_url', bmAppUrl); } catch (err) {}
+        renderConnectView();
+        showToast('已帶入目前網頁網址並更新書籤列程式碼');
+      });
+
+      // LINE Chat Batch Import
+      document.getElementById('btn-fill-line-sample').addEventListener('click', () => {
+        document.getElementById('line-batch-input').value =
+          '東京新宿必吃雞白湯拉麵清單，下次自由行排進去 https://tokyo-ramen.example.tw/shinjuku-top5\n' +
+          '新買 Mac 必做的 10 個效率設定（跳到 03:30 看視窗分割快捷鍵） https://www.youtube.com/watch?v=demo_mac_setup&t=210\n' +
+          'Threads 網友整理：冷氣省電 26 度加循環扇實測 https://www.threads.net/@home_energy_tw/post/ac_fan_save';
+        document.getElementById('line-batch-status').textContent = '已填入 3 則模擬 LINE 筆記，可直接按右側按鈕匯入';
+      });
+
+      document.getElementById('btn-import-line-batch').addEventListener('click', () => {
+        const raw = document.getElementById('line-batch-input').value.trim();
+        if (!raw) {
+          showToast('請先貼上包含網址的 LINE 對話紀錄');
+          return;
+        }
+        const lines = raw.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+        const imported = [];
+        lines.forEach((line) => {
+          const urlMatch = line.match(/https?:\/\/[^\s]+/i);
+          if (!urlMatch) return;
+          const url = urlMatch[0].replace(/[),.;，。！？]+$/, '');
+          const caption = line.replace(urlMatch[0], '').trim();
+          const newItem = createItemFromPayload({
+            url,
+            title: caption || '',
+            source: detectSourceFromUrl(url),
+            rawContent: caption ? `${caption}\n原始收錄自 LINE 對話紀錄，已建立口語檢索與關鍵字索引。` : '',
+            note: caption ? `來自 LINE 筆記：${caption}` : '來自 LINE 批次匯入',
+            timestampSec: parseYouTubeTimestamp(url),
+            author: '由 LINE 對話批次匯入'
+          });
+          imported.push(newItem);
+        });
+
+        if (!imported.length) {
+          showToast('沒有偵測到有效網址（需包含 http:// 或 https://）');
+          return;
+        }
+
+        imported.reverse().forEach((item) => state.items.unshift(item));
+        persistState();
+        document.getElementById('line-batch-input').value = '';
+        activeTab = 'vault';
+        filterSource = 'all';
+        filterStatus = 'active';
+        currentQuery = '';
+        document.getElementById('memory-search-input').value = '';
+        selectedItemId = imported[imported.length - 1].id;
+        activeSegmentId = null;
+        mobileViewingDetail = true;
+        renderAll();
+        showToast(`成功從 LINE 紀錄匯入 ${imported.length} 筆記憶項目！`);
+      });
+
+      // JSON Export & Import Backup
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `recall-vault-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`已匯出 ${state.items.length} 筆記憶庫備份檔`);
+      });
+
+      document.getElementById('input-import-json').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || ''));
+            if (!parsed || !Array.isArray(parsed.items)) {
+              showToast('檔案格式不符，請選擇拾憶匯出的 JSON 備份檔');
+              return;
+            }
+            state = {
+              items: parsed.items,
+              savedMinutes: Number(parsed.savedMinutes) || 0
+            };
+            persistState();
+            selectedItemId = state.items[0]?.id || null;
+            activeSegmentId = null;
+            activeTab = 'vault';
+            renderAll();
+            showToast(`已成功還原 ${state.items.length} 筆記憶資料！`);
+          } catch (err) {
+            showToast('無法解析 JSON 檔案，請確認檔案未損毀');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Live Note Auto-Save
+      document.addEventListener('input', (e) => {
+        if (e.target && e.target.id === 'item-note-input') {
+          const id = e.target.dataset.noteItem;
+          const item = state.items.find((i) => i.id === id);
+          if (item) {
+            item.note = e.target.value;
+            persistState();
+            const hint = document.getElementById('note-saved-hint');
+            if (hint) {
+              hint.classList.remove('opacity-0');
+              setTimeout(() => hint.classList.add('opacity-0'), 1100);
+            }
+          }
+        }
+      });
+
+      // Search Form Submit & Clear
+      document.getElementById('search-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        currentQuery = document.getElementById('memory-search-input').value;
+        filterStatus = 'all';
+        const res = runSemanticSearch(currentQuery);
+        if (res.hits.length) {
+          selectedItemId = res.hits[0].item.id;
+          activeSegmentId = res.hits[0].segment.id;
+        }
+        renderAll();
+      });
+
+      document.getElementById('btn-clear-search').addEventListener('click', () => {
+        document.getElementById('memory-search-input').value = '';
+        currentQuery = '';
+        activeSegmentId = null;
+        renderAll();
+      });
+
+      document.getElementById('btn-close-answer').addEventListener('click', () => {
+        document.getElementById('semantic-answer-box').classList.add('hidden');
+      });
+
+      document.getElementById('filter-status').addEventListener('change', (e) => {
+        filterStatus = e.target.value;
+        renderAll();
+      });
+
+      document.getElementById('btn-empty-reset').addEventListener('click', () => {
+        currentQuery = '';
+        document.getElementById('memory-search-input').value = '';
+        filterSource = 'all';
+        filterStatus = 'all';
+        renderAll();
+      });
+
+      document.getElementById('btn-archive-all-stale').addEventListener('click', () => {
+        const stale = getStaleItems();
+        let mins = 0;
+        stale.forEach((it) => {
+          it.archived = true;
+          it.read = true;
+          mins += it.durationMinutes;
+        });
+        state.savedMinutes += mins;
+        persistState();
+        showToast(`已一次歸檔 ${stale.length} 筆，共省下 ${mins} 分鐘`);
+        renderAll();
+      });
+
+      document.getElementById('btn-reset-demo').addEventListener('click', () => {
+        state = {
+          items: JSON.parse(JSON.stringify(SEED_ITEMS)),
+          savedMinutes: 0
+        };
+        currentQuery = '';
+        document.getElementById('memory-search-input').value = '';
+        filterSource = 'all';
+        filterStatus = 'active';
+        selectedItemId = state.items[0].id;
+        activeSegmentId = null;
+        mobileViewingDetail = false;
+        persistState();
+        showToast('已恢復初始示範記憶庫');
+        renderAll();
+      });
+
+      // Capture Modal Logic
+      const captureModal = document.getElementById('capture-modal');
+      function openCapture() {
+        captureModal.classList.remove('hidden');
+        document.getElementById('capture-progress').classList.add('hidden');
+        document.getElementById('btn-submit-capture').disabled = false;
+      }
+      function closeCapture() {
+        captureModal.classList.add('hidden');
+      }
+
+      document.getElementById('btn-open-capture').addEventListener('click', openCapture);
+      document.getElementById('btn-close-capture').addEventListener('click', closeCapture);
+      document.getElementById('btn-cancel-capture').addEventListener('click', closeCapture);
+      captureModal.addEventListener('click', (e) => {
+        if (e.target === captureModal) closeCapture();
+      });
+
+      // Auto-detect source when pasting URL
+      document.getElementById('cap-url').addEventListener('input', (e) => {
+        const val = e.target.value.toLowerCase();
+        const sel = document.getElementById('cap-source');
+        if (val.includes('youtube.com') || val.includes('youtu.be')) sel.value = 'youtube';
+        else if (val.includes('threads.net')) sel.value = 'threads';
+        else if (val.includes('instagram.com')) sel.value = 'instagram';
+        else if (val.startsWith('http')) sel.value = 'web';
+      });
+
+      document.getElementById('capture-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const url = document.getElementById('cap-url').value.trim();
+        const source = document.getElementById('cap-source').value;
+        const title = document.getElementById('cap-title').value.trim();
+        const rawContent = document.getElementById('cap-content').value.trim();
+        if (!url) return;
+
+        const prog = document.getElementById('capture-progress');
+        const stepText = document.getElementById('capture-step-text');
+        const pctEl = document.getElementById('capture-pct');
+        const barEl = document.getElementById('capture-bar');
+        const submitBtn = document.getElementById('btn-submit-capture');
+
+        submitBtn.disabled = true;
+        prog.classList.remove('hidden');
+
+        const steps = [
+          { t: '正在辨識來源平台與中繼資料...', p: '28%' },
+          { t: source === 'youtube' ? '正在擷取 YouTube 時間軸逐字稿...' : '正在擷取內文並分段建立索引...', p: '64%' },
+          { t: 'AI 提煉 3 句重點並寫入可搜尋記憶庫...', p: '100%' }
+        ];
+
+        steps.forEach((st, i) => {
+          setTimeout(() => {
+            stepText.textContent = st.t;
+            pctEl.textContent = st.p;
+            barEl.style.width = st.p;
+          }, i * 380);
+        });
+
+        setTimeout(() => {
+          const newItem = createItemFromPayload({
+            url,
+            title,
+            source,
+            rawContent,
+            note: '',
+            timestampSec: parseYouTubeTimestamp(url),
+            author: '由連結自動擷取'
+          });
+
+          state.items.unshift(newItem);
+          persistState();
+
+          document.getElementById('capture-form').reset();
+          closeCapture();
+          activeTab = 'vault';
+          filterSource = 'all';
+          filterStatus = 'active';
+          currentQuery = '';
+          document.getElementById('memory-search-input').value = '';
+          selectedItemId = newItem.id;
+          activeSegmentId = newItem.segments[0].id;
+          mobileViewingDetail = true;
+          renderAll();
+          showToast('已自動解析逐字稿與摘要，並加入可搜尋記憶庫！');
+          if (newItem.title.startsWith("來自 ") || newItem.source === "youtube") {
+            enrichMetadataInBackground(newItem.id);
+          }
+        }, 1250);
+      });
+
+      window.addEventListener('resize', renderDetailPane);
+      window.addEventListener('hashchange', processIncomingCapture);
+
+      // Check incoming bookmarklet capture or render initial view
+      if (!processIncomingCapture()) {
+        renderAll();
+      }
+    })();
+  </script>
+</body>
+</html>
