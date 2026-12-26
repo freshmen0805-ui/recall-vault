@@ -148,6 +148,11 @@
           </nav>
 
           <div class="flex items-center gap-2 shrink-0">
+            <button id="btn-open-ai-settings" type="button"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] hover:border-[var(--primary)] transition-colors cursor-pointer inline-flex items-center gap-1.5">
+              <span id="ai-status-dot" class="w-2 h-2 rounded-full bg-[var(--warning)]"></span>
+              <span id="ai-status-label">設定 AI</span>
+            </button>
             <button id="btn-reset-demo" type="button" title="重設示範資料"
               class="px-2.5 py-1.5 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)] border border-transparent hover:border-[var(--border)] transition-colors cursor-pointer hidden sm:inline-flex items-center gap-1">
               重設資料
@@ -237,10 +242,16 @@
                 <p id="semantic-intent-note" class="text-xs text-[var(--muted-foreground)]"></p>
               </div>
             </div>
-            <button id="btn-close-answer" type="button" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">
-              收起
-            </button>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="btn-ai-search-ask" type="button" class="px-2.5 py-1 rounded-lg surface-primary-soft text-[var(--primary)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                ✨ AI 跨庫回答
+              </button>
+              <button id="btn-close-answer" type="button" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">
+                收起
+              </button>
+            </div>
           </div>
+          <div id="ai-search-reply" class="hidden mb-3 p-3 rounded-lg surface-primary-soft border border-[var(--primary)]/25 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap"></div>
           <div id="semantic-hits-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
         </div>
 
@@ -538,8 +549,79 @@
     </main>
   </div>
 
+  <!-- AI SETTINGS MODAL (BYOK Gemini API) -->
+  <div id="ai-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-semibold">AI 自動彙整重點設定（免費 Gemini API）</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">原生看懂公開 YouTube 影片時間碼與網頁文章</p>
+        </div>
+        <button id="btn-close-ai-modal" type="button" class="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--background)] cursor-pointer" aria-label="關閉">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="ai-settings-form" class="p-5 flex flex-col gap-3.5">
+        <div class="rounded-lg surface-subtle border border-[var(--border)] p-3 text-xs space-y-1.5">
+          <div class="font-semibold text-[var(--foreground)]">30 秒免費取得金鑰（免綁信用卡）</div>
+          <ol class="list-decimal list-inside space-y-1 text-[var(--muted-foreground)]">
+            <li>點下方按鈕用 Google 帳號登入 Google AI Studio。</li>
+            <li>點「<strong>Create API key（建立 API 金鑰）</strong>」並複製。</li>
+            <li>貼到下方欄位按「測試連線並儲存」即可啟用。</li>
+          </ol>
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"
+            class="inline-flex items-center gap-1 mt-1 text-xs font-medium text-[var(--link)] hover:underline">
+            前往 Google AI Studio 免費取得 Gemini API Key ↗
+          </a>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="ai-key-input" class="text-xs font-medium">Gemini API Key</label>
+            <button id="btn-toggle-key-vis" type="button" class="text-xs text-[var(--link)] hover:underline cursor-pointer">顯示</button>
+          </div>
+          <input id="ai-key-input" type="password" autocomplete="off" spellcheck="false"
+            placeholder="貼上你的 AIza... 金鑰"
+            class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs font-mono text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
+          <p class="mt-1 text-xs text-[var(--muted-foreground)]">金鑰只保存在你這支手機／瀏覽器的本機空間，絕不上傳到伺服器或寫入程式碼。</p>
+        </div>
+
+        <div>
+          <label for="ai-model-select" class="block text-xs font-medium mb-1">AI 模型選擇</label>
+          <select id="ai-model-select" class="w-full px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite（推薦・速度最快、免費額度高）</option>
+            <option value="gemini-helium">Gemini Helium（深度影片理解・免費方案可用）</option>
+            <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite（輕量備用）</option>
+          </select>
+        </div>
+
+        <label class="flex items-center gap-2 text-xs cursor-pointer select-none">
+          <input id="ai-auto-toggle" type="checkbox" class="rounded accent-[var(--primary)]" checked />
+          <span>每次從 YouTube / 網頁收錄新連結時，自動請 AI 整理 3 句重點與時間碼</span>
+        </label>
+
+        <div id="ai-test-feedback" class="hidden rounded-lg p-2.5 text-xs leading-relaxed"></div>
+
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button id="btn-clear-ai-key" type="button" class="px-2.5 py-2 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer">
+            清除金鑰
+          </button>
+          <div class="flex items-center gap-2">
+            <button id="btn-cancel-ai-modal" type="button" class="px-3 py-2 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+              關閉
+            </button>
+            <button id="btn-save-ai-key" type="submit" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+              測試連線並儲存
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- CAPTURE / SHARE SHEET MODAL -->
-  <div id="capture-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div id="capture-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xl overflow-hidden">
       <div class="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
         <div>
@@ -1512,10 +1594,32 @@
 
           <!-- 3-Sentence AI Digest -->
           <div class="p-4 sm:p-5 border-b border-[var(--border)]">
-            <div class="flex items-center justify-between mb-2.5">
-              <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">AI 三句重點速讀</h3>
-              <span class="text-xs text-[var(--muted-foreground)]">自動擷取 · 免手動整理</span>
+            <div class="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
+              <div class="flex items-center gap-2">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">AI 三句重點速讀</h3>
+                ${item.aiGenerated ? `<span class="px-1.5 py-0.5 rounded text-xs badge-line">AI 已分析</span>` : ''}
+              </div>
+              <button type="button" data-action="ai-summarize" data-id="${escapeHtml(item.id)}"
+                ${item.aiStatus === 'loading' ? 'disabled' : ''}
+                class="detail-action-btn px-2.5 py-1 rounded-lg surface-primary-soft text-[var(--primary)] text-xs font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity">
+                ${item.aiStatus === 'loading' ? '✨ AI 分析中…' : (item.aiGenerated ? '✨ 重新 AI 彙整' : '✨ AI 彙整重點')}
+              </button>
             </div>
+            ${item.aiStatus === 'loading' ? `
+              <div class="mb-3 p-3 rounded-lg surface-primary-soft border border-[var(--primary)]/30 text-xs text-[var(--primary)] flex items-center gap-2">
+                <span class="inline-block w-2 h-2 rounded-full bg-[var(--primary)] animate-ping shrink-0"></span>
+                <span>${isVideo ? 'Gemini AI 正在觀看影片並提煉 3 句重點與真實時間碼（約 10–25 秒）…' : 'Gemini AI 正在閱讀內容並提煉 3 句重點與重點段落…'}</span>
+              </div>
+            ` : ''}
+            ${item.aiStatus === 'error' && item.aiError ? `
+              <div class="mb-3 p-3 rounded-lg border border-[var(--error)]/40 text-xs text-[var(--error)] flex flex-col gap-1.5">
+                <div>AI 彙整未完成：${escapeHtml(item.aiError)}</div>
+                <div class="flex items-center gap-2">
+                  <button type="button" data-action="ai-summarize" data-id="${escapeHtml(item.id)}" class="detail-action-btn underline font-medium cursor-pointer">重試一次</button>
+                  <button type="button" id="btn-inline-open-ai" class="underline cursor-pointer">檢查 AI 金鑰設定</button>
+                </div>
+              </div>
+            ` : ''}
             <ol class="space-y-2 text-xs sm:text-sm leading-relaxed">
               ${item.summary3.map((line, idx) => `
                 <li class="flex items-start gap-2.5">
@@ -1530,34 +1634,43 @@
           <div class="p-4 sm:p-5 border-b border-[var(--border)]">
             <div class="flex items-center justify-between mb-3">
               <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
-                ${isVideo ? '時間軸逐字稿與關鍵段落' : '全文重點段落索引'}
+                ${isVideo ? '時間軸重點與逐字整理' : '全文重點段落索引'}
               </h3>
               <span class="text-xs text-[var(--muted-foreground)]">點擊段落可標記螢光重點</span>
             </div>
             <div class="flex flex-col gap-2.5">
-              ${item.segments.map((seg) => {
-                const isActive = seg.id === activeSegmentId;
-                return `
-                  <div id="seg-${escapeHtml(seg.id)}"
-                    data-seg-id="${escapeHtml(seg.id)}"
-                    class="segment-row p-3 rounded-lg border border-[var(--border)] transition-all ${seg.highlighted ? 'segment-highlighted' : ''} ${isActive ? 'segment-hit-pulse' : ''}">
-                    <div class="flex items-center justify-between gap-2 mb-1.5">
-                      <button type="button" data-seg-jump="${escapeHtml(seg.id)}"
-                        class="seg-loc-btn inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer">
-                        <span class="px-1.5 py-0.5 rounded surface-primary-soft font-mono tabular-nums">${escapeHtml(seg.loc)}</span>
-                        <span>${highlightText(seg.heading, tokens)}</span>
-                      </button>
-                      <button type="button" data-toggle-hl="${escapeHtml(seg.id)}"
-                        class="toggle-hl-btn text-xs px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--warning)] cursor-pointer shrink-0 ${seg.highlighted ? 'badge-stale' : 'text-[var(--muted-foreground)]'}">
-                        ${seg.highlighted ? '已畫重點' : '畫重點'}
-                      </button>
+              ${(() => {
+                const ytId = extractYouTubeVideoId(item.url);
+                return item.segments.map((seg) => {
+                  const isActive = seg.id === activeSegmentId;
+                  const ytJumpUrl = ytId && typeof seg.seconds === 'number'
+                    ? `https://www.youtube.com/watch?v=${encodeURIComponent(ytId)}&t=${seg.seconds}s`
+                    : '';
+                  return `
+                    <div id="seg-${escapeHtml(seg.id)}"
+                      data-seg-id="${escapeHtml(seg.id)}"
+                      class="segment-row p-3 rounded-lg border border-[var(--border)] transition-all ${seg.highlighted ? 'segment-highlighted' : ''} ${isActive ? 'segment-hit-pulse' : ''}">
+                      <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                        <button type="button" data-seg-jump="${escapeHtml(seg.id)}"
+                          class="seg-loc-btn inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer text-left">
+                          <span class="px-1.5 py-0.5 rounded surface-primary-soft font-mono tabular-nums shrink-0">${escapeHtml(seg.loc)}</span>
+                          <span>${highlightText(seg.heading, tokens)}</span>
+                        </button>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          ${ytJumpUrl ? `<a href="${ytJumpUrl}" target="_blank" rel="noopener noreferrer" class="text-xs px-2 py-0.5 rounded surface-subtle text-[var(--link)] hover:underline">開 YT ↗</a>` : ''}
+                          <button type="button" data-toggle-hl="${escapeHtml(seg.id)}"
+                            class="toggle-hl-btn text-xs px-2 py-0.5 rounded border border-[var(--border)] hover:border-[var(--warning)] cursor-pointer shrink-0 ${seg.highlighted ? 'badge-stale' : 'text-[var(--muted-foreground)]'}">
+                            ${seg.highlighted ? '已畫重點' : '畫重點'}
+                          </button>
+                        </div>
+                      </div>
+                      <p class="text-xs sm:text-sm text-[var(--foreground)]/90 leading-relaxed">
+                        ${highlightText(seg.text, tokens)}
+                      </p>
                     </div>
-                    <p class="text-xs sm:text-sm text-[var(--foreground)]/90 leading-relaxed">
-                      ${highlightText(seg.text, tokens)}
-                    </p>
-                  </div>
-                `;
-              }).join('')}
+                  `;
+                }).join('');
+              })()}
             </div>
           </div>
 
@@ -1775,10 +1888,328 @@
         if (newItem.title.startsWith("來自 ") || newItem.source === "youtube") {
           enrichMetadataInBackground(newItem.id);
         }
+        const aiCfg = getAiConfig();
+        if (aiCfg.apiKey && aiCfg.autoAnalyze) {
+          analyzeItemWithAI(newItem.id);
+        }
         return true;
       }
 
+      // ===== GEMINI AI ENGINE (BYOK - localStorage only) =====
+      const AI_KEY_STORAGE = 'recall_vault_gemini_key';
+      const AI_MODEL_STORAGE = 'recall_vault_gemini_model';
+      const AI_AUTO_STORAGE = 'recall_vault_gemini_auto';
+      const AI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-2.5-flash-lite'];
+
+      function getAiConfig() {
+        try {
+          return {
+            apiKey: (localStorage.getItem(AI_KEY_STORAGE) || '').trim(),
+            model: localStorage.getItem(AI_MODEL_STORAGE) || 'gemini-3.5-flash-lite',
+            autoAnalyze: localStorage.getItem(AI_AUTO_STORAGE) !== 'false'
+          };
+        } catch (e) {
+          return { apiKey: '', model: 'gemini-3.5-flash-lite', autoAnalyze: true };
+        }
+      }
+
+      function saveAiConfig({ apiKey, model, autoAnalyze }) {
+        try {
+          if (apiKey) localStorage.setItem(AI_KEY_STORAGE, apiKey.trim());
+          else localStorage.removeItem(AI_KEY_STORAGE);
+          if (model) localStorage.setItem(AI_MODEL_STORAGE, model);
+          localStorage.setItem(AI_AUTO_STORAGE, autoAnalyze ? 'true' : 'false');
+        } catch (e) {}
+        renderAiStatusBadge();
+      }
+
+      function renderAiStatusBadge() {
+        const cfg = getAiConfig();
+        const dot = document.getElementById('ai-status-dot');
+        const label = document.getElementById('ai-status-label');
+        if (!dot || !label) return;
+        if (cfg.apiKey) {
+          dot.className = 'w-2 h-2 rounded-full bg-[var(--success)]';
+          label.textContent = 'AI 已啟用';
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-[var(--warning)]';
+          label.textContent = '設定 AI';
+        }
+      }
+
+      function extractYouTubeVideoId(url) {
+        try {
+          const u = new URL(url);
+          const host = u.hostname.replace(/^www\./, '').toLowerCase();
+          if (host === 'youtu.be') {
+            return u.pathname.split('/').filter(Boolean)[0] || '';
+          }
+          if (host.endsWith('youtube.com')) {
+            if (u.searchParams.get('v')) return u.searchParams.get('v');
+            const m = u.pathname.match(/^\/(?:shorts|live|embed)\/([a-zA-Z0-9_-]{6,})/);
+            if (m) return m[1];
+          }
+        } catch (e) {}
+        return '';
+      }
+
+      function parseTimestampToSec(loc) {
+        if (!loc) return null;
+        const m = String(loc).trim().match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/);
+        if (!m) return null;
+        const h = parseInt(m[1] || '0', 10);
+        const min = parseInt(m[2], 10);
+        const sec = parseInt(m[3], 10);
+        return h * 3600 + min * 60 + sec;
+      }
+
+      function extractJsonFromText(raw) {
+        if (!raw) throw new Error('AI 未回傳文字內容');
+        const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        try {
+          return JSON.parse(cleaned);
+        } catch (e) {
+          const start = cleaned.indexOf('{');
+          const end = cleaned.lastIndexOf('}');
+          if (start !== -1 && end > start) {
+            return JSON.parse(cleaned.slice(start, end + 1));
+          }
+          throw new Error('無法解析 AI 回傳的結構化重點');
+        }
+      }
+
+      async function callGeminiOnce(apiKey, model, body) {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify(body)
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          const msg = (data && data.error && data.error.message) || `HTTP ${resp.status}`;
+          const err = new Error(msg);
+          err.status = resp.status;
+          throw err;
+        }
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const text = parts.map((p) => p.text || '').join('\n').trim();
+        if (!text) throw new Error('模型回傳空白結果（可能受內容政策或私人影片限制）');
+        return text;
+      }
+
+      async function callGeminiWithFallback(apiKey, preferredModel, body) {
+        const order = [preferredModel, ...AI_FALLBACK_MODELS.filter((m) => m !== preferredModel)];
+        let lastErr = null;
+        for (const m of order) {
+          try {
+            const text = await callGeminiOnce(apiKey, m, body);
+            return { text, modelUsed: m };
+          } catch (err) {
+            lastErr = err;
+            // Only fallback on model-not-found (404) or overloaded (503)
+            if (err.status !== 404 && err.status !== 503) throw err;
+          }
+        }
+        throw lastErr || new Error('呼叫 Gemini API 失敗');
+      }
+
+      async function analyzeItemWithAI(itemId) {
+        const cfg = getAiConfig();
+        if (!cfg.apiKey) {
+          openAiModal();
+          showToast('請先填入免費的 Gemini API Key 才能啟用 AI 彙整重點');
+          return;
+        }
+
+        const item = state.items.find((i) => i.id === itemId);
+        if (!item) return;
+
+        item.aiStatus = 'loading';
+        item.aiError = '';
+        renderDetailPane();
+
+        try {
+          const ytId = extractYouTubeVideoId(item.url);
+          let rawText = '';
+
+          if (ytId) {
+            const canonicalYtUrl = `https://www.youtube.com/watch?v=${ytId}`;
+            const prompt = [
+              '你是一位專業的繁體中文（台灣用語）知識整理助理。請仔細觀看並聆聽這支 YouTube 影片，產出嚴格合法的 JSON（不要附加任何解說文字），格式如下：',
+              '{',
+              '  "title": "影片精準繁體中文標題",',
+              '  "author": "頻道名稱或講者（若能辨識，否則留空字串）",',
+              '  "durationMinutes": 10,',
+              '  "tags": ["標籤1", "標籤2", "標籤3"],',
+              '  "summary3": ["第1句核心結論（具體有資訊量）", "第2句關鍵步驟或數據", "第3句避坑提醒或行動建議"],',
+              '  "segments": [',
+              '    { "loc": "00:30", "heading": "簡短章節標題（14字內）", "text": "這段講的核心內容整理（2-3句具體重點，方便日後口語搜尋）" }',
+              '  ]',
+              '}',
+              '規則：',
+              '1. 一律使用台灣繁體中文，保留專有名詞原文。',
+              '2. summary3 必須正好 3 句，不可空泛。',
+              '3. segments 請依影片實際內容整理 4 到 7 個真實時間碼（格式 MM:SS，依時間先後排列）。',
+              '4. durationMinutes 填影片大概分鐘數（整數）。'
+            ].join('\n');
+
+            const res = await callGeminiWithFallback(cfg.apiKey, cfg.model, {
+              contents: [{
+                parts: [
+                  { file_data: { file_uri: canonicalYtUrl } },
+                  { text: prompt }
+                ]
+              }],
+              generationConfig: { responseMimeType: 'application/json' }
+            });
+            rawText = res.text;
+          } else {
+            const contextSnippet = [
+              `網址：${item.url}`,
+              `目前標題：${item.title}`,
+              item.note ? `使用者備註：${item.note}` : '',
+              item.segments?.length ? `已擷取內容：\n${item.segments.map((s) => s.text).join('\n')}` : ''
+            ].filter(Boolean).join('\n');
+
+            const prompt = [
+              '你是一位專業的繁體中文（台灣用語）知識整理助理。請先嘗試讀取下方網址內容（若該網站無法讀取，則依據提供的文字與標題整理），只輸出嚴格合法的 JSON（不要加 markdown 以外的說明），格式如下：',
+              '{',
+              '  "title": "文章繁體中文標題",',
+              '  "author": "網站或作者名稱",',
+              '  "durationMinutes": 5,',
+              '  "tags": ["標籤1", "標籤2", "標籤3"],',
+              '  "summary3": ["第1句核心結論", "第2句關鍵方法或細節", "第3句實務建議"],',
+              '  "segments": [',
+              '    { "loc": "第 1 段", "heading": "段落小標題", "text": "該段落重點整理（2-3句，方便日後口語搜尋）" }',
+              '  ]',
+              '}',
+              '',
+              contextSnippet
+            ].join('\n');
+
+            try {
+              const res = await callGeminiWithFallback(cfg.apiKey, cfg.model, {
+                contents: [{ parts: [{ text: prompt }] }],
+                tools: [{ url_context: {} }]
+              });
+              rawText = res.text;
+            } catch (toolErr) {
+              // Graceful fallback without url_context tool
+              const res = await callGeminiWithFallback(cfg.apiKey, cfg.model, {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { responseMimeType: 'application/json' }
+              });
+              rawText = res.text;
+            }
+          }
+
+          const parsed = extractJsonFromText(rawText);
+          const target = state.items.find((i) => i.id === itemId);
+          if (!target) return;
+
+          if (parsed.title && typeof parsed.title === 'string') target.title = parsed.title.trim();
+          if (parsed.author && typeof parsed.author === 'string' && parsed.author.trim()) {
+            target.author = parsed.author.trim();
+          }
+          if (Array.isArray(parsed.tags) && parsed.tags.length) {
+            target.tags = parsed.tags.map((t) => String(t).replace(/^#/, '').trim()).filter(Boolean).slice(0, 4);
+          }
+          if (Array.isArray(parsed.summary3) && parsed.summary3.length) {
+            target.summary3 = parsed.summary3.map((s) => String(s).trim()).filter(Boolean).slice(0, 3);
+            while (target.summary3.length < 3) target.summary3.push('已由 Gemini AI 完成內容摘要與檢索索引。');
+          }
+          if (Array.isArray(parsed.segments) && parsed.segments.length) {
+            target.segments = parsed.segments.map((seg, idx) => {
+              const loc = String(seg.loc || (ytId ? formatSeconds(idx * 90) : `第 ${idx + 1} 段`)).trim();
+              const sec = ytId ? parseTimestampToSec(loc) : null;
+              return {
+                id: `seg-ai-${Date.now()}-${idx}`,
+                loc,
+                seconds: sec,
+                heading: String(seg.heading || `重點 ${idx + 1}`).trim(),
+                text: String(seg.text || '').trim(),
+                highlighted: idx === 0
+              };
+            }).filter((s) => s.text);
+          }
+
+          if (typeof parsed.durationMinutes === 'number' && parsed.durationMinutes > 0) {
+            target.durationMinutes = Math.round(parsed.durationMinutes);
+            target.durationLabel = ytId
+              ? formatSeconds(target.durationMinutes * 60)
+              : `閱讀 ${target.durationMinutes} 分鐘`;
+          }
+
+          target.aiStatus = 'done';
+          target.aiGenerated = true;
+          target.aiError = '';
+          persistState();
+          renderAll();
+          showToast('✨ AI 已完成重點彙整與時間碼定位！');
+        } catch (err) {
+          const target = state.items.find((i) => i.id === itemId);
+          if (target) {
+            target.aiStatus = 'error';
+            const rawMsg = err && err.message ? err.message : '未知錯誤';
+            if (/API_KEY_INVALID|API key not valid/i.test(rawMsg)) {
+              target.aiError = 'Gemini API Key 無效，請檢查是否複製完整。';
+            } else if (/RESOURCE_EXHAUSTED|quota|429/i.test(rawMsg)) {
+              target.aiError = '目前免費額度已達上限或請求過快，請稍候 1 分鐘再試，或於 AI 設定切換備用模型。';
+            } else if (/private|unavailable|accessible/i.test(rawMsg)) {
+              target.aiError = '無法讀取此影片（僅支援公開 YouTube 影片，不支援私人或會員限定影片）。';
+            } else {
+              target.aiError = rawMsg;
+            }
+            renderDetailPane();
+          }
+        }
+      }
+
+      async function askVaultWithAI(query) {
+        const cfg = getAiConfig();
+        if (!cfg.apiKey) {
+          openAiModal();
+          showToast('請先設定免費的 Gemini API Key 就能使用 AI 跨庫問答');
+          return;
+        }
+        const replyEl = document.getElementById('ai-search-reply');
+        replyEl.classList.remove('hidden');
+        replyEl.textContent = '✨ Gemini AI 正在檢索你的全部記憶庫…';
+
+        try {
+          const vaultContext = state.items.slice(0, 30).map((it, idx) => {
+            const segs = it.segments.map((s) => `[${s.loc}] ${s.heading}: ${s.text}`).join(' | ');
+            return `#${idx + 1} 《${it.title}》（${SOURCE_META[it.source]?.label || it.source}，${it.savedDaysAgo}天前）\n摘要：${it.summary3.join(' / ')}\n備註：${it.note || '無'}\n段落：${segs}`;
+          }).join('\n\n');
+
+          const prompt = [
+            '你是使用者的「拾憶」個人記憶庫助理。請根據下方使用者收藏過的記憶庫內容，用簡潔親切的台灣繁體中文回答他的口語問題。',
+            '回答規則：',
+            '1. 直接指出是哪一篇影片或文章（用《書名號》標出標題），並明確告訴他對應的時間碼（如 06:42）或第幾段。',
+            '2. 濃縮出他想知道的直接答案（3～5 行以內，不廢話）。',
+            '3. 如果記憶庫裡真的找不到相關內容，請老實告知沒有找到。',
+            '',
+            `使用者問題：${query}`,
+            '',
+            '=== 記憶庫資料 ===',
+            vaultContext
+          ].join('\n');
+
+          const res = await callGeminiWithFallback(cfg.apiKey, cfg.model, {
+            contents: [{ parts: [{ text: prompt }] }]
+          });
+          replyEl.textContent = res.text;
+        } catch (err) {
+          replyEl.textContent = `AI 回答失敗：${err.message || '請檢查網路與 API Key'}`;
+        }
+      }
+
       function renderAll() {
+        renderAiStatusBadge();
         renderTabs();
         renderFilters();
         renderSemanticBox();
@@ -1886,6 +2317,11 @@
           return;
         }
 
+        if (e.target.closest('#btn-inline-open-ai')) {
+          openAiModal();
+          return;
+        }
+
         const detailAct = e.target.closest('.detail-action-btn');
         if (detailAct) {
           const id = detailAct.dataset.id;
@@ -1894,7 +2330,9 @@
           if (idx === -1) return;
           const item = state.items[idx];
           const activeSeg = item.segments.find((s) => s.id === activeSegmentId) || item.segments[0];
-          if (act === 'share-line') {
+          if (act === 'ai-summarize') {
+            analyzeItemWithAI(item.id);
+          } else if (act === 'share-line') {
             openLineShare(formatLineShareText(item, activeSeg));
           } else if (act === 'copy-line') {
             copyTextToClipboard(formatLineShareText(item, activeSeg), '已複製 LINE 摘要格式，可直接貼給好友或自己的群組');
@@ -2301,11 +2739,121 @@
           activeSegmentId = newItem.segments[0].id;
           mobileViewingDetail = true;
           renderAll();
-          showToast('已自動解析逐字稿與摘要，並加入可搜尋記憶庫！');
+          showToast('已加入記憶庫！');
           if (newItem.title.startsWith("來自 ") || newItem.source === "youtube") {
             enrichMetadataInBackground(newItem.id);
           }
+          const aiCfg = getAiConfig();
+          if (aiCfg.apiKey && aiCfg.autoAnalyze) {
+            analyzeItemWithAI(newItem.id);
+          }
         }, 1250);
+      });
+
+      // ===== AI SETTINGS MODAL & AI SEARCH EVENTS =====
+      const aiModal = document.getElementById('ai-modal');
+      function openAiModal() {
+        const cfg = getAiConfig();
+        document.getElementById('ai-key-input').value = cfg.apiKey;
+        document.getElementById('ai-model-select').value = cfg.model;
+        document.getElementById('ai-auto-toggle').checked = cfg.autoAnalyze;
+        document.getElementById('ai-key-input').type = 'password';
+        document.getElementById('btn-toggle-key-vis').textContent = '顯示';
+        const fb = document.getElementById('ai-test-feedback');
+        fb.classList.add('hidden');
+        fb.textContent = '';
+        aiModal.classList.remove('hidden');
+      }
+      function closeAiModal() {
+        aiModal.classList.add('hidden');
+      }
+
+      document.getElementById('btn-open-ai-settings').addEventListener('click', openAiModal);
+      document.getElementById('btn-close-ai-modal').addEventListener('click', closeAiModal);
+      document.getElementById('btn-cancel-ai-modal').addEventListener('click', closeAiModal);
+      aiModal.addEventListener('click', (e) => {
+        if (e.target === aiModal) closeAiModal();
+      });
+
+      document.getElementById('btn-toggle-key-vis').addEventListener('click', () => {
+        const inp = document.getElementById('ai-key-input');
+        const btn = document.getElementById('btn-toggle-key-vis');
+        if (inp.type === 'password') {
+          inp.type = 'text';
+          btn.textContent = '隱藏';
+        } else {
+          inp.type = 'password';
+          btn.textContent = '顯示';
+        }
+      });
+
+      document.getElementById('btn-clear-ai-key').addEventListener('click', () => {
+        saveAiConfig({
+          apiKey: '',
+          model: document.getElementById('ai-model-select').value,
+          autoAnalyze: document.getElementById('ai-auto-toggle').checked
+        });
+        document.getElementById('ai-key-input').value = '';
+        const fb = document.getElementById('ai-test-feedback');
+        fb.className = 'rounded-lg p-2.5 text-xs leading-relaxed surface-subtle text-[var(--muted-foreground)]';
+        fb.textContent = '已清除本機儲存的 Gemini API Key。';
+        showToast('已清除本機 Gemini API Key');
+      });
+
+      document.getElementById('ai-settings-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const key = document.getElementById('ai-key-input').value.trim();
+        const model = document.getElementById('ai-model-select').value;
+        const autoAnalyze = document.getElementById('ai-auto-toggle').checked;
+        const fb = document.getElementById('ai-test-feedback');
+        const saveBtn = document.getElementById('btn-save-ai-key');
+
+        if (!key) {
+          saveAiConfig({ apiKey: '', model, autoAnalyze });
+          fb.className = 'rounded-lg p-2.5 text-xs leading-relaxed badge-stale';
+          fb.textContent = '請先貼上從 Google AI Studio 取得的 Gemini API Key。';
+          return;
+        }
+
+        saveBtn.disabled = true;
+        saveBtn.textContent = '測試連線中…';
+        fb.className = 'rounded-lg p-2.5 text-xs leading-relaxed surface-primary-soft text-[var(--primary)]';
+        fb.textContent = '正在連線 Gemini API 驗證金鑰…';
+
+        try {
+          const res = await callGeminiWithFallback(key, model, {
+            contents: [{ parts: [{ text: '請只回覆兩個字：成功' }] }]
+          });
+          saveAiConfig({ apiKey: key, model: res.modelUsed || model, autoAnalyze });
+          document.getElementById('ai-model-select').value = res.modelUsed || model;
+          fb.className = 'rounded-lg p-2.5 text-xs leading-relaxed badge-line';
+          fb.textContent = `✅ Gemini AI 連線成功（使用模型：${res.modelUsed || model}）！現在收錄 YT 影片會自動整理重點，也可以對已存項目按「✨ AI 彙整重點」。`;
+          showToast('✅ Gemini AI 已啟用！');
+        } catch (err) {
+          fb.className = 'rounded-lg p-2.5 text-xs leading-relaxed border border-[var(--error)]/40 text-[var(--error)]';
+          const msg = err && err.message ? err.message : '連線失敗';
+          fb.textContent = `❌ 驗證失敗：${msg}`;
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.textContent = '測試連線並儲存';
+        }
+      });
+
+      document.getElementById('btn-ai-search-ask').addEventListener('click', () => {
+        const q = (document.getElementById('memory-search-input').value || currentQuery || '').trim();
+        if (!q) {
+          showToast('請先在搜尋框輸入你想問記憶庫的問題');
+          return;
+        }
+        askVaultWithAI(q);
+      });
+
+      document.getElementById('search-form').addEventListener('submit', () => {
+        const replyEl = document.getElementById('ai-search-reply');
+        if (replyEl) {
+          replyEl.classList.add('hidden');
+          replyEl.textContent = '';
+        }
       });
 
       window.addEventListener('resize', renderDetailPane);
