@@ -8,8 +8,6 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="拾憶 Recall" />
   <meta name="theme-color" content="#2563eb" />
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
@@ -228,6 +226,12 @@
 
     <!-- Main Content Container -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4">
+      <!-- Storage Environment Warning Banner (shown only on isolated standalone PWA / private browsing) -->
+      <div id="storage-env-banner" class="hidden mb-4 rounded-xl border border-[var(--warning)]/50 badge-stale p-3.5 text-xs leading-relaxed flex items-start justify-between gap-3">
+        <div id="storage-env-text" class="space-y-1"></div>
+        <button id="btn-dismiss-env-banner" type="button" class="shrink-0 underline cursor-pointer">知道了</button>
+      </div>
+
       <!-- VIEW 1: VAULT (SEARCH + MASTER-DETAIL) -->
       <section id="view-vault" class="flex flex-col gap-4">
         <!-- Semantic Answer Banner (shown when searching) -->
@@ -266,6 +270,9 @@
           </div>
 
           <div class="flex items-center gap-2 text-xs">
+            <button id="btn-clear-demo-items" type="button" class="hidden px-2 py-1 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--error)] hover:border-[var(--error)]/50 cursor-pointer transition-colors shrink-0">
+              清掉內建範例
+            </button>
             <select id="filter-status" aria-label="依狀態篩選" class="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] text-xs focus:outline-none focus:border-[var(--primary)] cursor-pointer">
               <option value="active">未歸檔項目</option>
               <option value="all">全部狀態</option>
@@ -1138,6 +1145,78 @@
         };
       }
 
+      const SEED_ID_SET = new Set(SEED_ITEMS.map((i) => i.id));
+      const IDB_NAME = 'recall_vault_db';
+      const IDB_STORE = 'kv';
+
+      function openVaultIdb() {
+        return new Promise((resolve, reject) => {
+          if (!('indexedDB' in window)) return reject(new Error('no idb'));
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = () => {
+            if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+              req.result.createObjectStore(IDB_STORE);
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function idbSet(key, val) {
+        openVaultIdb().then((db) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(val, key);
+        }).catch(() => {});
+      }
+
+      function idbGet(key) {
+        return openVaultIdb().then((db) => new Promise((resolve) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        })).catch(() => null);
+      }
+
+      function requestPersistentStorage() {
+        try {
+          if (navigator.storage && navigator.storage.persist) {
+            navigator.storage.persist().catch(() => {});
+          }
+        } catch (e) {}
+      }
+
+      function checkStorageEnvironment() {
+        const banner = document.getElementById('storage-env-banner');
+        const textEl = document.getElementById('storage-env-text');
+        if (!banner || !textEl) return;
+
+        let lsWorks = true;
+        try {
+          localStorage.setItem('__rc_probe__', '1');
+          localStorage.removeItem('__rc_probe__');
+        } catch (e) {
+          lsWorks = false;
+        }
+
+        const isStandalone = window.navigator.standalone === true ||
+          (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        const ua = navigator.userAgent || '';
+        const isInAppBrowser = /Line\/|FBAN|FBAV|Instagram|Threads/i.test(ua);
+
+        if (!lsWorks) {
+          textEl.innerHTML = '<strong>提醒：目前瀏覽器禁止本機儲存（可能是私密瀏覽模式）</strong><div>關閉分頁後 API Key 與收藏會消失。請改用 <strong>Safari 一般分頁（非私密瀏覽）</strong>打開本網址。</div>';
+          banner.classList.remove('hidden');
+        } else if (isStandalone) {
+          textEl.innerHTML = '<strong>提醒：你正在使用舊版「主畫面獨立視窗」，資料不會與 iPhone 捷徑同步</strong><div>iOS 會將舊版主畫面 App 與 Safari 分開儲存。請先<strong>刪除手機桌面上的舊拾憶圖示</strong>，改回 Safari 打開本網址並重新「加入主畫面」，新版圖示會直接共用 Safari 資料與 API Key！</div>';
+          banner.classList.remove('hidden');
+        } else if (isInAppBrowser) {
+          textEl.innerHTML = '<strong>提醒：目前在 App 內建瀏覽器中開啟，關閉後資料容易消失</strong><div>請點右下角或右上角「<strong>用 Safari 開啟</strong>」，資料與 API Key 才能穩定保存並與捷徑互通。</div>';
+          banner.classList.remove('hidden');
+        }
+      }
+
       function loadState() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
@@ -1156,14 +1235,57 @@
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         } catch (e) { /* ignore quota errors */ }
+        idbSet(STORAGE_KEY, state);
       }
 
-      function showToast(msg) {
+      async function hydrateFromIdbIfNeeded() {
+        let changed = false;
+        try {
+          if (!localStorage.getItem(STORAGE_KEY)) {
+            const idbState = await idbGet(STORAGE_KEY);
+            if (idbState && Array.isArray(idbState.items)) {
+              state = idbState;
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+              changed = true;
+            }
+          }
+          if (!localStorage.getItem(AI_KEY_STORAGE)) {
+            const idbAi = await idbGet('ai_config');
+            if (idbAi && idbAi.apiKey) {
+              try {
+                localStorage.setItem(AI_KEY_STORAGE, idbAi.apiKey);
+                if (idbAi.model) localStorage.setItem(AI_MODEL_STORAGE, idbAi.model);
+                localStorage.setItem(AI_AUTO_STORAGE, idbAi.autoAnalyze !== false ? 'true' : 'false');
+              } catch (e) {}
+              changed = true;
+            }
+          }
+        } catch (e) {}
+        if (changed) {
+          renderAll();
+        }
+      }
+
+      function showToast(msg, onUndo) {
         const el = document.getElementById('toast');
-        el.textContent = msg;
+        el.innerHTML = '';
+        const span = document.createElement('span');
+        span.textContent = msg;
+        el.appendChild(span);
+        if (typeof onUndo === 'function') {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = '復原';
+          btn.className = 'ml-3 underline font-semibold cursor-pointer';
+          btn.onclick = () => {
+            onUndo();
+            el.classList.add('hidden');
+          };
+          el.appendChild(btn);
+        }
         el.classList.remove('hidden');
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), onUndo ? 5000 : 2800);
       }
 
       function escapeHtml(str) {
@@ -1434,6 +1556,12 @@
         const emptyEl = document.getElementById('items-empty');
         document.getElementById('vault-count-label').textContent = `共 ${items.length} 筆`;
 
+        const clearDemoBtn = document.getElementById('btn-clear-demo-items');
+        if (clearDemoBtn) {
+          const hasSeed = state.items.some((it) => SEED_ID_SET.has(it.id));
+          clearDemoBtn.classList.toggle('hidden', !hasSeed);
+        }
+
         if (!items.length) {
           listEl.innerHTML = '';
           emptyEl.classList.remove('hidden');
@@ -1463,10 +1591,17 @@
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="px-2 py-0.5 rounded-md text-xs font-medium ${meta.badgeClass}">${meta.label}</span>
+                  ${item.aiGenerated ? `<span class="px-1.5 py-0.5 rounded-md text-xs font-medium badge-line">AI重點</span>` : ''}
                   ${isStale ? `<span class="px-2 py-0.5 rounded-md text-xs font-medium badge-stale">超過 30 天未讀</span>` : ''}
                   ${item.archived ? `<span class="px-2 py-0.5 rounded-md text-xs font-medium badge-archived">已歸檔</span>` : ''}
                 </div>
-                <span class="text-xs text-[var(--muted-foreground)] tabular-nums shrink-0">${escapeHtml(item.durationLabel)}</span>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-xs text-[var(--muted-foreground)] tabular-nums">${escapeHtml(item.durationLabel)}</span>
+                  <button type="button" data-quick-delete="${escapeHtml(item.id)}" title="刪除此筆收藏"
+                    class="quick-delete-btn px-1.5 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--background)] cursor-pointer transition-colors">
+                    刪除
+                  </button>
+                </div>
               </div>
 
               <h3 class="text-sm font-semibold leading-snug text-[var(--foreground)]">
@@ -1914,12 +2049,14 @@
       }
 
       function saveAiConfig({ apiKey, model, autoAnalyze }) {
+        const cleanKey = (apiKey || '').trim();
         try {
-          if (apiKey) localStorage.setItem(AI_KEY_STORAGE, apiKey.trim());
+          if (cleanKey) localStorage.setItem(AI_KEY_STORAGE, cleanKey);
           else localStorage.removeItem(AI_KEY_STORAGE);
           if (model) localStorage.setItem(AI_MODEL_STORAGE, model);
           localStorage.setItem(AI_AUTO_STORAGE, autoAnalyze ? 'true' : 'false');
         } catch (e) {}
+        idbSet('ai_config', { apiKey: cleanKey, model: model || 'gemini-3.5-flash-lite', autoAnalyze: !!autoAnalyze });
         renderAiStatusBadge();
       }
 
@@ -2263,6 +2400,13 @@
           return;
         }
 
+        const quickDel = e.target.closest('.quick-delete-btn');
+        if (quickDel) {
+          e.stopPropagation();
+          deleteItemWithUndo(quickDel.dataset.quickDelete);
+          return;
+        }
+
         const card = e.target.closest('.vault-card');
         if (card) {
           selectedItemId = card.dataset.selectId;
@@ -2343,12 +2487,7 @@
             showToast(item.archived ? '已歸檔（仍可隨時口語搜尋）' : '已移回未歸檔列表');
             renderAll();
           } else if (act === 'delete-item') {
-            state.items.splice(idx, 1);
-            selectedItemId = state.items[0]?.id || null;
-            mobileViewingDetail = false;
-            persistState();
-            showToast('已從記憶庫刪除');
-            renderAll();
+            deleteItemWithUndo(id);
           }
           return;
         }
@@ -2856,13 +2995,59 @@
         }
       });
 
+      function deleteItemWithUndo(id) {
+        const idx = state.items.findIndex((i) => i.id === id);
+        if (idx === -1) return;
+        const removed = state.items[idx];
+        state.items.splice(idx, 1);
+        if (selectedItemId === id) {
+          selectedItemId = state.items[0]?.id || null;
+          mobileViewingDetail = false;
+        }
+        persistState();
+        renderAll();
+        showToast(`已刪除「${removed.title.slice(0, 14)}${removed.title.length > 14 ? '…' : ''}」`, () => {
+          state.items.splice(Math.min(idx, state.items.length), 0, removed);
+          selectedItemId = removed.id;
+          persistState();
+          renderAll();
+          showToast('已復原剛才刪除的項目');
+        });
+      }
+
+      document.getElementById('btn-clear-demo-items').addEventListener('click', () => {
+        const before = state.items.slice();
+        const remaining = state.items.filter((it) => !SEED_ID_SET.has(it.id));
+        const removedCount = before.length - remaining.length;
+        if (!removedCount) return;
+        state.items = remaining;
+        selectedItemId = state.items[0]?.id || null;
+        mobileViewingDetail = false;
+        persistState();
+        renderAll();
+        showToast(`已清掉 ${removedCount} 筆內建範例，只保留你的收藏`, () => {
+          state.items = before;
+          selectedItemId = state.items[0]?.id || null;
+          persistState();
+          renderAll();
+        });
+      });
+
+      document.getElementById('btn-dismiss-env-banner').addEventListener('click', () => {
+        document.getElementById('storage-env-banner').classList.add('hidden');
+      });
+
       window.addEventListener('resize', renderDetailPane);
       window.addEventListener('hashchange', processIncomingCapture);
 
-      // Check incoming bookmarklet capture or render initial view
+      requestPersistentStorage();
+      checkStorageEnvironment();
+
+      // Check incoming bookmarklet capture or render initial view, then hydrate from IndexedDB if needed
       if (!processIncomingCapture()) {
         renderAll();
       }
+      hydrateFromIdbIfNeeded();
     })();
   </script>
 </body>
